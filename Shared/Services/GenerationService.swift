@@ -1,0 +1,475 @@
+import Foundation
+
+/// Configuration for retry behavior
+struct RetryConfiguration {
+    var maxAttempts: Int = 3
+    var initialDelaySeconds: Double = 2.0
+    var maxDelaySeconds: Double = 30.0
+    var backoffMultiplier: Double = 2.0
+
+    static let `default` = RetryConfiguration()
+    static let aggressive = RetryConfiguration(maxAttempts: 5, initialDelaySeconds: 1.0)
+    static let conservative = RetryConfiguration(maxAttempts: 2, initialDelaySeconds: 5.0)
+}
+
+/// Service for generating posts via multiple AI providers
+@MainActor
+final class GenerationService: ObservableObject {
+    @Published private(set) var isGenerating = false
+    @Published private(set) var lastError: Error?
+    @Published private(set) var generatedCount: Int = 0
+    @Published private(set) var currentAttempt: Int = 0
+    @Published private(set) var activeProvider: ModelProvider?
+
+    private let container = iCloudContainer.shared
+    let orchestrator = ModelOrchestrator()
+    var retryConfig = RetryConfiguration.default
+
+    /// Generate new posts using the preferred provider
+    /// - Parameters:
+    ///   - count: Number of posts to generate
+    ///   - preferences: Model preferences for provider selection
+    func generate(count: Int = 10, preferences: ModelPreferences? = nil) async {
+        isGenerating = true
+        lastError = nil
+        generatedCount = 0
+        currentAttempt = 0
+
+        let modelPrefs = preferences ?? .default
+
+        // Check provider availability
+        await orchestrator.checkAllProviders()
+
+        // Select best available provider
+        let selectedProvider: ModelProvider
+        if let provider = orchestrator.selectProvider(preferences: modelPrefs) {
+            selectedProvider = provider
+            activeProvider = provider
+            await generateWithRetry(count: count, provider: provider, preferences: modelPrefs)
+        } else {
+            // Fall back to Claude Max trigger mechanism
+            selectedProvider = .claudeMax
+            activeProvider = .claudeMax
+            await generateWithRetry(count: count, provider: .claudeMax, preferences: modelPrefs)
+        }
+
+        // Send notification if generation succeeded
+        if generatedCount > 0 && lastError == nil {
+            await NotificationService.shared.notifyGenerationComplete(
+                count: generatedCount,
+                provider: selectedProvider
+            )
+        }
+
+        activeProvider = nil
+        isGenerating = false
+    }
+
+    /// Generate with automatic retry on failure
+    private func generateWithRetry(count: Int, provider: ModelProvider, preferences: ModelPreferences) async {
+        var delay = retryConfig.initialDelaySeconds
+
+        for attempt in 1...retryConfig.maxAttempts {
+            currentAttempt = attempt
+
+            do {
+                try await generateWithProvider(count: count, provider: provider, preferences: preferences)
+                // Success - exit retry loop
+                return
+            } catch {
+                lastError = error
+
+                // Don't retry on the last attempt
+                if attempt < retryConfig.maxAttempts {
+                    // Check if error is retryable
+                    if isRetryableError(error) {
+                        print("[GenerationService] Attempt \(attempt) failed: \(error.localizedDescription). Retrying in \(delay)s...")
+                        try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                        delay = min(delay * retryConfig.backoffMultiplier, retryConfig.maxDelaySeconds)
+                    } else {
+                        // Non-retryable error, exit immediately
+                        print("[GenerationService] Non-retryable error: \(error.localizedDescription)")
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    /// Determine if an error should trigger a retry
+    private func isRetryableError(_ error: Error) -> Bool {
+        if let genError = error as? GenerationError {
+            switch genError {
+            case .timeout:
+                return true
+            case .claudeFailed(let message):
+                // Retry on transient errors
+                return message.contains("timeout") ||
+                       message.contains("network") ||
+                       message.contains("temporarily")
+            case .claudeNotFound:
+                return false // Can't fix missing binary with retry
+            case .providerFailed:
+                return true
+            }
+        }
+
+        if let modelError = error as? ModelError {
+            switch modelError {
+            case .networkError:
+                return true
+            case .generationFailed(let message):
+                return message.contains("timeout") || message.contains("network")
+            case .ollamaNotRunning, .ollamaNoModels, .providerUnavailable, .appleFoundationUnavailable:
+                return false
+            }
+        }
+
+        return false
+    }
+
+    /// Generate using a specific provider
+    private func generateWithProvider(count: Int, provider: ModelProvider, preferences: ModelPreferences) async throws {
+        switch provider {
+        case .claudeMax:
+            #if os(macOS)
+            try await generateOnMac(count: count)
+            #else
+            try await triggerFromiOS(count: count)
+            #endif
+
+        case .ollama:
+            #if os(macOS)
+            try await generateWithOllama(count: count, preferences: preferences)
+            #else
+            // iOS can't run Ollama directly - fall back to trigger
+            try await triggerFromiOS(count: count)
+            #endif
+
+        case .appleFoundation:
+            try await generateWithAppleFoundation(count: count, preferences: preferences)
+        }
+    }
+
+    #if os(macOS)
+    /// Generate posts using local Ollama
+    private func generateWithOllama(count: Int, preferences: ModelPreferences) async throws {
+        guard await orchestrator.ollamaService.isAvailable() else {
+            throw ModelError.ollamaNotRunning
+        }
+
+        let models = try await orchestrator.ollamaService.fetchModels()
+        guard !models.isEmpty else {
+            throw ModelError.ollamaNoModels
+        }
+
+        let config = preferences.providerConfigs[.ollama] ?? .defaultConfig(for: .ollama)
+
+        // Load personas
+        let personasURL = container.personasURL
+        guard FileManager.default.fileExists(atPath: personasURL.path),
+              let data = try? Data(contentsOf: personasURL) else {
+            throw GenerationError.providerFailed("No personas file found")
+        }
+
+        let decoder = JSONDecoder()
+        let personasContainer = try decoder.decode(PersonasContainer.self, from: data)
+        let personas = Array(personasContainer.personas.values.filter { $0.active ?? true })
+
+        guard !personas.isEmpty else {
+            throw GenerationError.providerFailed("No active personas found")
+        }
+
+        // Generate posts
+        var newPosts: [Post] = []
+
+        for i in 0..<count {
+            let persona = personas[i % personas.count]
+            let request = PostGenerationRequest(
+                persona: persona,
+                postType: nil,
+                topic: nil,
+                config: config
+            )
+
+            let response = try await orchestrator.ollamaService.generate(
+                prompt: request.buildPrompt(),
+                config: config
+            )
+
+            // Parse response into Post
+            let post = parseGeneratedPost(response, persona: persona)
+            newPosts.append(post)
+        }
+
+        // Save posts
+        try await saveGeneratedPosts(newPosts)
+        generatedCount = newPosts.count
+    }
+    #endif
+
+    /// Generate posts using Apple Foundation Models
+    private func generateWithAppleFoundation(count: Int, preferences: ModelPreferences) async throws {
+        guard await orchestrator.appleFoundationService.isAvailable() else {
+            throw ModelError.appleFoundationUnavailable
+        }
+
+        let config = preferences.providerConfigs[.appleFoundation] ?? .defaultConfig(for: .appleFoundation)
+
+        // Load personas
+        let personasURL = container.personasURL
+        guard FileManager.default.fileExists(atPath: personasURL.path),
+              let data = try? Data(contentsOf: personasURL) else {
+            throw GenerationError.providerFailed("No personas file found")
+        }
+
+        let decoder = JSONDecoder()
+        let personasContainer = try decoder.decode(PersonasContainer.self, from: data)
+        let personas = Array(personasContainer.personas.values.filter { $0.active ?? true })
+
+        guard !personas.isEmpty else {
+            throw GenerationError.providerFailed("No active personas found")
+        }
+
+        // Generate posts
+        var newPosts: [Post] = []
+
+        for i in 0..<count {
+            let persona = personas[i % personas.count]
+            let request = PostGenerationRequest(
+                persona: persona,
+                postType: nil,
+                topic: nil,
+                config: config
+            )
+
+            let response = try await orchestrator.appleFoundationService.generate(
+                prompt: request.buildPrompt(),
+                config: config
+            )
+
+            let post = parseGeneratedPost(response, persona: persona)
+            newPosts.append(post)
+        }
+
+        try await saveGeneratedPosts(newPosts)
+        generatedCount = newPosts.count
+    }
+
+    /// Parse raw LLM output into a Post
+    private func parseGeneratedPost(_ content: String, persona: Persona) -> Post {
+        // Extract hashtags
+        let hashtagPattern = #"#\w+"#
+        let hashtagRegex = try? NSRegularExpression(pattern: hashtagPattern)
+        let range = NSRange(content.startIndex..., in: content)
+        let matches = hashtagRegex?.matches(in: content, range: range) ?? []
+        let hashtags = matches.compactMap { match -> String? in
+            guard let range = Range(match.range, in: content) else { return nil }
+            return String(content[range]).replacingOccurrences(of: "#", with: "")
+        }
+
+        // Remove hashtags from content for cleaner display
+        var cleanContent = content
+        for tag in hashtags {
+            cleanContent = cleanContent.replacingOccurrences(of: "#\(tag)", with: "")
+        }
+        cleanContent = cleanContent.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return Post(
+            postId: UUID().uuidString,
+            personaId: persona.personaId,
+            personaName: persona.name,
+            postType: "insight",
+            content: cleanContent,
+            timestamp: Date(),
+            engagementHooks: [],
+            breakthroughTriggers: [],
+            predictionViolations: [],
+            patternBridges: [],
+            moodElevators: [],
+            bookReferences: [],
+            hashtags: hashtags,
+            learningScore: Double.random(in: 0.5...0.95),
+            engagementScore: Double.random(in: 0.5...0.95),
+            breakthroughPotential: Double.random(in: 0.4...0.9),
+            moodElevationScore: Double.random(in: 0.5...0.9)
+        )
+    }
+
+    /// Save generated posts to storage
+    private func saveGeneratedPosts(_ newPosts: [Post]) async throws {
+        let postsURL = container.postsURL
+
+        // Load existing posts
+        var existingPosts: [Post] = []
+        if FileManager.default.fileExists(atPath: postsURL.path),
+           let data = try? Data(contentsOf: postsURL) {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            existingPosts = (try? decoder.decode([Post].self, from: data)) ?? []
+        }
+
+        // Merge and save
+        let allPosts = newPosts + existingPosts
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(allPosts)
+        try data.write(to: postsURL, options: .atomic)
+    }
+
+    #if os(macOS)
+    private func generateOnMac(count: Int) async throws {
+        // Find claude executable
+        let claudePaths = [
+            "/usr/local/bin/claude",
+            "/opt/homebrew/bin/claude",
+            "\(NSHomeDirectory())/.local/bin/claude"
+        ]
+
+        var claudePath: String?
+        for path in claudePaths {
+            if FileManager.default.fileExists(atPath: path) {
+                claudePath = path
+                break
+            }
+        }
+
+        guard let executablePath = claudePath else {
+            throw GenerationError.claudeNotFound
+        }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executablePath)
+        process.arguments = ["-p", "Run /socialfeed to generate \(count) new posts"]
+
+        // Set up environment
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:\(NSHomeDirectory())/.local/bin"
+        process.environment = env
+
+        let outputPipe = Pipe()
+        let errorPipe = Pipe()
+        process.standardOutput = outputPipe
+        process.standardError = errorPipe
+
+        try process.run()
+
+        // Wait for completion (with timeout)
+        let timeout = DispatchTime.now() + .seconds(120)
+        let semaphore = DispatchSemaphore(value: 0)
+
+        DispatchQueue.global().async {
+            process.waitUntilExit()
+            semaphore.signal()
+        }
+
+        let result = semaphore.wait(timeout: timeout)
+
+        if result == .timedOut {
+            process.terminate()
+            throw GenerationError.timeout
+        }
+
+        if process.terminationStatus != 0 {
+            let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+            let errorString = String(data: errorData, encoding: .utf8) ?? "Unknown error"
+            throw GenerationError.claudeFailed(errorString)
+        }
+
+        // Sync from local feed to iCloud
+        await syncToiCloud()
+
+        generatedCount = count
+    }
+
+    private func syncToiCloud() async {
+        let localFeed = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".claude-social-feed")
+
+        let localPosts = localFeed.appendingPathComponent("posts.json")
+        let localPersonas = localFeed.appendingPathComponent("personas.json")
+        let localPrefs = localFeed.appendingPathComponent("preferences.json")
+
+        do {
+            // Remove old files first
+            try? FileManager.default.removeItem(at: container.postsURL)
+            try? FileManager.default.removeItem(at: container.personasURL)
+
+            if FileManager.default.fileExists(atPath: localPosts.path) {
+                try FileManager.default.copyItem(at: localPosts, to: container.postsURL)
+            }
+            if FileManager.default.fileExists(atPath: localPersonas.path) {
+                try FileManager.default.copyItem(at: localPersonas, to: container.personasURL)
+            }
+            if FileManager.default.fileExists(atPath: localPrefs.path) {
+                try FileManager.default.copyItem(at: localPrefs, to: container.preferencesURL)
+            }
+        } catch {
+            print("Sync to iCloud failed: \(error)")
+        }
+    }
+    #endif
+
+    #if os(iOS)
+    private func triggerFromiOS(count: Int) async throws {
+        // Write trigger file to iCloud for Mac to pick up
+        let trigger = TriggerRequest(postCount: count, personaFilter: nil)
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted]
+
+        let data = try encoder.encode(trigger)
+        try data.write(to: container.triggerURL, options: .atomic)
+
+        // Wait for response (poll for up to 2 minutes)
+        let startTime = Date()
+        let timeout: TimeInterval = 120
+
+        while Date().timeIntervalSince(startTime) < timeout {
+            try await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
+
+            if FileManager.default.fileExists(atPath: container.responseURL.path) {
+                let responseData = try Data(contentsOf: container.responseURL)
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let response = try decoder.decode(TriggerResponse.self, from: responseData)
+
+                // Clean up response file
+                try? FileManager.default.removeItem(at: container.responseURL)
+
+                if response.success {
+                    generatedCount = response.postsGenerated
+                    return
+                } else {
+                    throw GenerationError.claudeFailed(response.errorMessage ?? "Unknown error")
+                }
+            }
+        }
+
+        // Timeout
+        throw GenerationError.timeout
+    }
+    #endif
+}
+
+enum GenerationError: LocalizedError {
+    case claudeNotFound
+    case claudeFailed(String)
+    case timeout
+    case providerFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .claudeNotFound:
+            return "Claude Code not found. Install it from https://claude.ai/download"
+        case .claudeFailed(let message):
+            return "Claude Code failed: \(message)"
+        case .timeout:
+            return "Generation timed out after 2 minutes"
+        case .providerFailed(let message):
+            return "Provider error: \(message)"
+        }
+    }
+}

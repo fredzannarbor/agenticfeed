@@ -1,0 +1,99 @@
+name: ASFClient
+options:
+  bundleIdPrefix: com.nimblebooks
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+  xcodeVersion: "15.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  ASFClient-iOS:
+    type: application
+    platform: iOS
+    sources:
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nimblebooks.asf-client
+        INFOPLIST_GENERATION_MODE: GeneratedFile
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: "Agentic Social Feed"
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        CODE_SIGN_ENTITLEMENTS: iOS/ASFClient.entitlements
+    entitlements:
+      path: iOS/ASFClient.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.nimblebooks.asf-client
+        com.apple.developer.icloud-services:
+          - CloudDocuments
+        com.apple.developer.ubiquity-container-identifiers:
+          - iCloud.com.nimblebooks.asf-client
+
+  ASFClient-macOS:
+    type: application
+    platform: macOS
+    sources:
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nimblebooks.asf-client
+        INFOPLIST_GENERATION_MODE: GeneratedFile
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: "Agentic Social Feed"
+        INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.social-networking"
+        ENABLE_HARDENED_RUNTIME: false
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: macOS/ASFClient-Dev.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS: macOS/ASFClient.entitlements
+
+  ASFClientTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests
+    dependencies:
+      - target: ASFClient-macOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nimblebooks.asf-client.tests
+        GENERATE_INFOPLIST_FILE: true
+
+schemes:
+  ASFClient-iOS:
+    build:
+      targets:
+        ASFClient-iOS: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+    archive:
+      config: Release
+
+  ASFClient-macOS:
+    build:
+      targets:
+        ASFClient-macOS: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - ASFClientTests
+    archive:
+      config: Release

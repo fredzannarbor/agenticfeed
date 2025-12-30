@@ -1,0 +1,42 @@
+# Fastlane Deliverfile for Agentic Social Feed
+
+# App identifier
+app_identifier "com.nimblebooks.asf-client"
+
+# Platforms: "ios" or "osx" (use separate lanes for each)
+# platform "osx"
+
+# Skip binary upload (just metadata/screenshots)
+skip_binary_upload true
+
+# Don't skip metadata
+skip_metadata false
+
+# Don't skip screenshots
+skip_screenshots false
+
+# Force submission (no confirmation prompts)
+force true
+
+# Paths
+metadata_path "./fastlane/metadata"
+screenshots_path "./fastlane/screenshots"
+
+# Don't submit for review automatically
+submit_for_review false
+
+# Automatic release after approval
+automatic_release false
+
+# Copyright
+copyright "2024 Nimble Books LLC"
+
+# App Category
+primary_category "SOCIAL_NETWORKING"
+secondary_category "BOOKS"
+
+# Age Rating Configuration
+app_rating_config_path "./fastlane/rating_config.json"
+
+# Pricing (free)
+price_tier 0

@@ -1,0 +1,22 @@
+# Fastlane Appfile for Agentic Social Feed
+# Update with your Apple Developer credentials
+
+app_identifier "com.nimblebooks.asf-client"
+
+# Your Apple ID email
+# apple_id "your-email@example.com"
+
+# Your Developer Portal Team ID
+# team_id "YOUR_TEAM_ID"
+
+# App Store Connect Team ID (if different)
+# itc_team_id "YOUR_ITC_TEAM_ID"
+
+# For multiple platforms, uncomment as needed:
+for_platform :ios do
+  app_identifier "com.nimblebooks.asf-client"
+end
+
+for_platform :mac do
+  app_identifier "com.nimblebooks.asf-client"
+end
