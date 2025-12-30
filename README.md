@@ -1,6 +1,6 @@
-# ASF Client
+# AgenticFeed
 
-A cross-platform iOS/macOS client for the Agentic Social Feed.
+A cross-platform iOS/macOS client for AI-powered social content.
 
 ## Architecture
 
@@ -34,7 +34,7 @@ A cross-platform iOS/macOS client for the Agentic Social Feed.
 ## Project Structure
 
 ```
-asf-client/
+agenticfeed/
 ├── Shared/
 │   ├── Models/
 │   │   ├── Post.swift           # Post data model
@@ -51,12 +51,12 @@ asf-client/
 │   │   └── SettingsView.swift  # Preferences UI
 │   └── ASFClientApp.swift      # App entry point
 ├── iOS/
-│   └── ASFClient.entitlements
+│   └── AgenticFeed.entitlements
 ├── macOS/
-│   └── ASFClient.entitlements
+│   └── AgenticFeed.entitlements
 └── LaunchAgent/
-    ├── com.nimblebooks.asf-watcher.plist
-    ├── asf-watcher.sh
+    ├── com.nimblebooks.agenticfeed-watcher.plist
+    ├── agenticfeed-watcher.sh
     ├── install.sh
     └── uninstall.sh
 ```
@@ -67,10 +67,10 @@ asf-client/
 
 1. Open Xcode → File → New → Project
 2. Select "Multiplatform" → "App"
-3. Product Name: `ASFClient`
+3. Product Name: `AgenticFeed`
 4. Organization Identifier: `com.nimblebooks`
 5. Select SwiftUI interface, Swift language
-6. Save to `xcode_projects/asf-client`
+6. Save to `xcode_projects/agenticfeed`
 
 ### 2. Add Source Files
 
@@ -83,12 +83,12 @@ asf-client/
 1. Select project → Signing & Capabilities
 2. Add "iCloud" capability to both targets
 3. Check "iCloud Documents"
-4. Add container: `iCloud.com.nimblebooks.asf-client`
+4. Add container: `iCloud.com.nimblebooks.agenticfeed`
 
 ### 4. Apply Entitlements
 
-1. For iOS target: Use `iOS/ASFClient.entitlements`
-2. For macOS target: Use `macOS/ASFClient.entitlements`
+1. For iOS target: Use `iOS/AgenticFeed.entitlements`
+2. For macOS target: Use `macOS/AgenticFeed.entitlements`
 
 ### 5. Install Launch Agent (Mac only)
 
@@ -131,7 +131,7 @@ The app automatically loads posts from:
 
 The app uses iCloud Drive container:
 ```
-iCloud.com.nimblebooks.asf-client
+iCloud.com.nimblebooks.agenticfeed
 ```
 
 Files stored:

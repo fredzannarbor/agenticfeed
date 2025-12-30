@@ -1,5 +1,5 @@
 #!/bin/bash
-# asf-watcher.sh: Watch for trigger files and run Claude Code to generate posts
+# agenticfeed-watcher.sh: Watch for trigger files and run Claude Code to generate posts
 #
 # This script is triggered by launchd when trigger.json is modified.
 # It reads the trigger request, runs Claude Code, syncs results to iCloud,
@@ -8,17 +8,17 @@
 set -e
 
 # Paths
-ICLOUD_DIR="$HOME/Library/Mobile Documents/iCloud~com~nimblebooks~asf-client/Documents"
+ICLOUD_DIR="$HOME/Library/Mobile Documents/iCloud~com~nimblebooks~agenticfeed/Documents"
 LOCAL_FEED="$HOME/.claude-social-feed"
 TRIGGER_FILE="$ICLOUD_DIR/trigger.json"
 RESPONSE_FILE="$ICLOUD_DIR/response.json"
-LOG_FILE="/tmp/asf-watcher.log"
+LOG_FILE="/tmp/agenticfeed-watcher.log"
 
 log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
 }
 
-log "ASF Watcher triggered"
+log "AgenticFeed Watcher triggered"
 
 # Check if trigger file exists
 if [[ ! -f "$TRIGGER_FILE" ]]; then

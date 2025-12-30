@@ -1,7 +1,7 @@
-# Fastlane Deliverfile for Agentic Social Feed
+# Fastlane Deliverfile for AgenticFeed
 
 # App identifier
-app_identifier "com.nimblebooks.asf-client"
+app_identifier "com.nimblebooks.agenticfeed"
 
 # Platforms: "ios" or "osx" (use separate lanes for each)
 # platform "osx"

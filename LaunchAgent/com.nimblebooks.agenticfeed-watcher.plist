@@ -3,28 +3,28 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.nimblebooks.asf-watcher</string>
+    <string>com.nimblebooks.agenticfeed-watcher</string>
 
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
         <string>-c</string>
-        <string>$HOME/.local/bin/asf-watcher.sh</string>
+        <string>$HOME/.local/bin/agenticfeed-watcher.sh</string>
     </array>
 
     <key>WatchPaths</key>
     <array>
-        <string>~/Library/Mobile Documents/iCloud~com~nimblebooks~asf-client/Documents/trigger.json</string>
+        <string>~/Library/Mobile Documents/iCloud~com~nimblebooks~agenticfeed/Documents/trigger.json</string>
     </array>
 
     <key>RunAtLoad</key>
     <false/>
 
     <key>StandardOutPath</key>
-    <string>/tmp/asf-watcher.log</string>
+    <string>/tmp/agenticfeed-watcher.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/tmp/asf-watcher.log</string>
+    <string>/tmp/agenticfeed-watcher.log</string>
 
     <key>EnvironmentVariables</key>
     <dict>
