@@ -10,7 +10,7 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     CODE_SIGN_STYLE: Automatic
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: G33U644FJ6
 
 targets:
   AgenticFeed-iOS:
