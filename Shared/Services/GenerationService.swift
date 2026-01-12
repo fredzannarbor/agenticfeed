@@ -28,13 +28,15 @@ final class GenerationService: ObservableObject {
     /// Generate new posts using the preferred provider
     /// - Parameters:
     ///   - count: Number of posts to generate
+    ///   - target: Optimization target for neurochemical dimension (optional)
     ///   - preferences: Model preferences for provider selection
-    func generate(count: Int = 10, preferences: ModelPreferences? = nil) async {
+    func generate(count: Int = 10, target: GenerationTarget? = nil, preferences: ModelPreferences? = nil) async {
         isGenerating = true
         lastError = nil
         generatedCount = 0
         currentAttempt = 0
 
+        let startTime = Date()
         let modelPrefs = preferences ?? .default
 
         // Check provider availability
@@ -45,13 +47,29 @@ final class GenerationService: ObservableObject {
         if let provider = orchestrator.selectProvider(preferences: modelPrefs) {
             selectedProvider = provider
             activeProvider = provider
-            await generateWithRetry(count: count, provider: provider, preferences: modelPrefs)
+            await generateWithRetry(count: count, target: target, provider: provider, preferences: modelPrefs)
         } else {
             // Fall back to Claude Max trigger mechanism
             selectedProvider = .claudeMax
             activeProvider = .claudeMax
-            await generateWithRetry(count: count, provider: .claudeMax, preferences: modelPrefs)
+            await generateWithRetry(count: count, target: target, provider: .claudeMax, preferences: modelPrefs)
         }
+
+        // Calculate duration
+        let duration = Date().timeIntervalSince(startTime)
+
+        // Log to generation history
+        let record = GenerationRecord(
+            postsRequested: count,
+            postsGenerated: generatedCount,
+            provider: selectedProvider.displayName,
+            target: target?.rawValue,
+            durationSeconds: duration,
+            tokensUsed: nil, // Could be populated by provider if available
+            success: lastError == nil && generatedCount > 0,
+            errorMessage: lastError?.localizedDescription
+        )
+        await GenerationHistory.shared.addRecord(record)
 
         // Send notification if generation succeeded
         if generatedCount > 0 && lastError == nil {
@@ -66,14 +84,14 @@ final class GenerationService: ObservableObject {
     }
 
     /// Generate with automatic retry on failure
-    private func generateWithRetry(count: Int, provider: ModelProvider, preferences: ModelPreferences) async {
+    private func generateWithRetry(count: Int, target: GenerationTarget?, provider: ModelProvider, preferences: ModelPreferences) async {
         var delay = retryConfig.initialDelaySeconds
 
         for attempt in 1...retryConfig.maxAttempts {
             currentAttempt = attempt
 
             do {
-                try await generateWithProvider(count: count, provider: provider, preferences: preferences)
+                try await generateWithProvider(count: count, target: target, provider: provider, preferences: preferences)
                 // Success - exit retry loop
                 return
             } catch {
@@ -129,13 +147,13 @@ final class GenerationService: ObservableObject {
     }
 
     /// Generate using a specific provider
-    private func generateWithProvider(count: Int, provider: ModelProvider, preferences: ModelPreferences) async throws {
+    private func generateWithProvider(count: Int, target: GenerationTarget?, provider: ModelProvider, preferences: ModelPreferences) async throws {
         switch provider {
         case .claudeMax:
             #if os(macOS)
-            try await generateOnMac(count: count)
+            try await generateOnMac(count: count, target: target)
             #else
-            try await triggerFromiOS(count: count)
+            try await triggerFromiOS(count: count, target: target)
             #endif
 
         case .ollama:
@@ -319,9 +337,10 @@ final class GenerationService: ObservableObject {
     }
 
     #if os(macOS)
-    private func generateOnMac(count: Int) async throws {
+    private func generateOnMac(count: Int, target: GenerationTarget?) async throws {
         // Find claude executable
         let claudePaths = [
+            "/Users/fred/.local/bin/claude",  // User's actual install location
             "/usr/local/bin/claude",
             "/opt/homebrew/bin/claude",
             "\(NSHomeDirectory())/.local/bin/claude"
@@ -339,9 +358,15 @@ final class GenerationService: ObservableObject {
             throw GenerationError.claudeNotFound
         }
 
+        // Build prompt with optional target optimization
+        var prompt = "Run /socialfeed to generate \(count) new posts"
+        if let target = target, target != .balanced {
+            prompt += " optimized for \(target.rawValue.lowercased()) (high \(target.rawValue.lowercased()) scores)"
+        }
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = ["-p", "Run /socialfeed to generate \(count) new posts"]
+        process.arguments = ["--permission-mode", "bypassPermissions", "-p", prompt]
 
         // Set up environment
         var env = ProcessInfo.processInfo.environment
@@ -412,9 +437,10 @@ final class GenerationService: ObservableObject {
     #endif
 
     #if os(iOS)
-    private func triggerFromiOS(count: Int) async throws {
+    private func triggerFromiOS(count: Int, target: GenerationTarget?) async throws {
         // Write trigger file to iCloud for Mac to pick up
-        let trigger = TriggerRequest(postCount: count, personaFilter: nil)
+        let targetFilter = target != nil && target != .balanced ? target!.rawValue.lowercased() : nil
+        let trigger = TriggerRequest(postCount: count, personaFilter: targetFilter)
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

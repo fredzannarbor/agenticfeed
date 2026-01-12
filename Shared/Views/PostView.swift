@@ -10,36 +10,61 @@ struct PostView: View {
     let post: Post
     let persona: Persona?
     let isUnread: Bool
+    var zoomLevel: Double = 100
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var showingShareSheet = false
 
+    private var scaleFactor: Double { zoomLevel / 100 }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12 * scaleFactor) {
             // Header: Persona info + NEW badge
             HStack(alignment: .center) {
-                Text(persona?.glyph ?? "📝")
-                    .font(.title2)
+                // Clickable persona info
+                if let persona = persona {
+                    NavigationLink {
+                        PersonaProfileView(persona: persona)
+                    } label: {
+                        HStack {
+                            Text(persona.glyph)
+                                .font(.system(size: 22 * scaleFactor))
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(post.personaName)
-                        .font(.headline)
-                        .fontWeight(.semibold)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(post.personaName)
+                                    .font(.system(size: 17 * scaleFactor, weight: .semibold))
+                                    .foregroundStyle(.primary)
 
-                    Text(persona?.specialty ?? "")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                                Text(persona.specialty)
+                                    .font(.system(size: 12 * scaleFactor))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    // Fallback when persona is nil
+                    Text("📝")
+                        .font(.system(size: 22 * scaleFactor))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(post.personaName)
+                            .font(.system(size: 17 * scaleFactor, weight: .semibold))
+
+                        Text("")
+                            .font(.system(size: 12 * scaleFactor))
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Spacer()
 
                 if isUnread {
                     Label("NEW", systemImage: "sparkle")
-                        .font(.caption)
-                        .fontWeight(.medium)
+                        .font(.system(size: 12 * scaleFactor, weight: .medium))
                         .foregroundStyle(.green)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, 8 * scaleFactor)
+                        .padding(.vertical, 4 * scaleFactor)
                         .background(.green.opacity(0.15))
                         .clipShape(Capsule())
                 }
@@ -47,26 +72,27 @@ struct PostView: View {
 
             // Content
             Text(post.content)
-                .font(.body)
-                .lineSpacing(4)
+                .font(.system(size: 15 * scaleFactor))
+                .lineSpacing(4 * scaleFactor)
+                .fixedSize(horizontal: false, vertical: true)
 
             // Hashtags
             if !post.hashtags.isEmpty {
-                FlowLayout(spacing: 6) {
+                FlowLayout(spacing: 6 * scaleFactor) {
                     ForEach(post.hashtags, id: \.self) { tag in
                         Text("#\(tag)")
-                            .font(.caption)
+                            .font(.system(size: 12 * scaleFactor))
                             .foregroundStyle(.blue)
                     }
                 }
             }
 
             // Profile bars + benefit + actions
-            HStack(spacing: 8) {
-                ProfileBarsView(post: post)
+            HStack(spacing: 8 * scaleFactor) {
+                ProfileBarsView(post: post, zoomLevel: zoomLevel)
 
                 Text(post.benefitStatement)
-                    .font(.caption)
+                    .font(.system(size: 12 * scaleFactor))
                     .foregroundStyle(.secondary)
 
                 Spacer()
@@ -110,7 +136,7 @@ struct PostView: View {
                     }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.caption)
+                        .font(.system(size: 12 * scaleFactor))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -120,13 +146,14 @@ struct PostView: View {
                     copyPost()
                 } label: {
                     Image(systemName: "doc.on.doc")
-                        .font(.caption)
+                        .font(.system(size: 12 * scaleFactor))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding()
+        .padding(16 * scaleFactor)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
@@ -219,12 +246,15 @@ struct PostView: View {
 /// Visual bar representation of LEBM scores
 struct ProfileBarsView: View {
     let post: Post
+    var zoomLevel: Double = 100
+
+    private var scaleFactor: Double { zoomLevel / 100 }
 
     var body: some View {
         HStack(spacing: 1) {
             ForEach(Array(bars.enumerated()), id: \.offset) { index, bar in
                 Text(bar)
-                    .font(.system(size: 16, weight: .medium, design: .monospaced))
+                    .font(.system(size: 16 * scaleFactor, weight: .medium, design: .monospaced))
                     .foregroundStyle(isMax(index) ? .green : .primary)
             }
         }

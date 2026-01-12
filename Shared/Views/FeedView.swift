@@ -1,11 +1,46 @@
 import SwiftUI
 
+/// Optimization target for post generation
+enum GenerationTarget: String, CaseIterable, Identifiable {
+    case balanced = "Balanced"
+    case learning = "Learning"
+    case engagement = "Engagement"
+    case breakthrough = "Breakthrough"
+    case mood = "Mood"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .balanced: return "slider.horizontal.3"
+        case .learning: return "book.fill"
+        case .engagement: return "heart.fill"
+        case .breakthrough: return "lightbulb.fill"
+        case .mood: return "sun.max.fill"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .balanced: return "Even mix of all dimensions"
+        case .learning: return "Deep insights & knowledge"
+        case .engagement: return "High interaction potential"
+        case .breakthrough: return "Aha moments & discoveries"
+        case .mood: return "Mood elevation & positivity"
+        }
+    }
+}
+
 /// Main feed view showing all posts
 struct FeedView: View {
     @StateObject private var feedStore = FeedStore()
     @StateObject private var generationService = GenerationService()
     @State private var showingSettings = false
     @State private var showingError = false
+    @State private var showingGeneratePanel = false
+    @State private var generateCount = 5
+    @State private var generateTarget: GenerationTarget = .balanced
+    @AppStorage("feedZoomLevel") private var zoomLevel: Double = 100
 
     var body: some View {
         NavigationStack {
@@ -30,6 +65,9 @@ struct FeedView: View {
                         try? await feedStore.savePreferences()
                     }
                 }
+            }
+            .sheet(isPresented: $showingGeneratePanel) {
+                generatePanel
             }
             .alert("Generation Error", isPresented: $showingError) {
                 Button("OK") {}
@@ -58,8 +96,13 @@ struct FeedView: View {
     // MARK: - Feed List
 
     private var feedList: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
+        ScrollView([.vertical, .horizontal], showsIndicators: true) {
+            LazyVStack(alignment: .leading, spacing: 16 * (zoomLevel / 100)) {
+                // Background generation banner
+                if generationService.isGenerating {
+                    generatingBanner
+                }
+
                 appHeader
                 sortAndSettingsRow
                 feedHeader
@@ -68,14 +111,56 @@ struct FeedView: View {
                     PostView(
                         post: post,
                         persona: feedStore.persona(for: post),
-                        isUnread: feedStore.isUnread(post)
+                        isUnread: feedStore.isUnread(post),
+                        zoomLevel: zoomLevel
                     )
                 }
 
                 sessionSummary
             }
             .padding()
+            .frame(minWidth: 400, maxWidth: .infinity, alignment: .leading)
         }
+        .scrollIndicators(.visible)
+    }
+
+    // MARK: - Generating Banner
+
+    private var generatingBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "sparkles")
+                .symbolEffect(.pulse.byLayer, isActive: true)
+                .foregroundStyle(.blue)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Generating posts in background...")
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+
+                if let provider = generationService.activeProvider {
+                    HStack(spacing: 4) {
+                        Text("Using \(provider.displayName)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        if generationService.currentAttempt > 1 {
+                            Text("· Retry \(generationService.currentAttempt)")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
+            }
+
+            Spacer()
+
+            Text("You'll be notified when complete")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+        .background(Color.blue.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     // MARK: - App Header
@@ -120,6 +205,34 @@ struct FeedView: View {
             .buttonStyle(.plain)
 
             Spacer()
+
+            // Zoom controls
+            HStack(spacing: 4) {
+                Button {
+                    zoomLevel = max(50, zoomLevel - 10)
+                } label: {
+                    Image(systemName: "minus.magnifyingglass")
+                }
+                .buttonStyle(.plain)
+                .disabled(zoomLevel <= 50)
+
+                Text("\(Int(zoomLevel))%")
+                    .font(.caption)
+                    .monospacedDigit()
+                    .frame(width: 40)
+
+                Button {
+                    zoomLevel = min(200, zoomLevel + 10)
+                } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                }
+                .buttonStyle(.plain)
+                .disabled(zoomLevel >= 200)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(.ultraThinMaterial)
+            .clipShape(Capsule())
 
             // Settings link
             Button {
@@ -281,33 +394,124 @@ struct FeedView: View {
 
     @ViewBuilder
     private var generateButton: some View {
-        if generationService.isGenerating {
+        Button {
+            showingGeneratePanel = true
+        } label: {
             HStack(spacing: 4) {
-                ProgressView()
-                    .controlSize(.small)
-                if let provider = generationService.activeProvider {
-                    Text(provider.displayName)
+                if generationService.isGenerating {
+                    // Subtle indicator that generation is running in background
+                    Image(systemName: "sparkles")
+                        .symbolEffect(.pulse.byLayer, isActive: true)
+                    Text("Generating...")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                } else {
+                    Label("Generate", systemImage: "sparkles")
                 }
-                if generationService.currentAttempt > 1 {
-                    Text("(retry \(generationService.currentAttempt))")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                }
-            }
-        } else {
-            Button {
-                Task {
-                    await generationService.generate(
-                        count: 10,
-                        preferences: feedStore.preferences.modelPreferences
-                    )
-                }
-            } label: {
-                Label("Generate", systemImage: "sparkles")
             }
         }
+        .disabled(generationService.isGenerating)
+    }
+
+    // MARK: - Generate Panel
+
+    private var generatePanel: some View {
+        VStack(spacing: 0) {
+            // Header
+            Text("Generate Posts")
+                .font(.headline)
+                .padding()
+
+            Divider()
+
+            // Content
+            VStack(alignment: .leading, spacing: 20) {
+                // Count section
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Number of Posts")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    Stepper(value: $generateCount, in: 1...50) {
+                        HStack {
+                            Text("\(generateCount) posts")
+                                .font(.title2)
+                                .monospacedDigit()
+                            Spacer()
+                        }
+                    }
+                }
+
+                Divider()
+
+                // Target section
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Optimization Target")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    ForEach(GenerationTarget.allCases) { target in
+                        Button {
+                            generateTarget = target
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: target.icon)
+                                    .frame(width: 24)
+                                    .foregroundStyle(generateTarget == target ? .white : .primary)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(target.rawValue)
+                                        .fontWeight(generateTarget == target ? .semibold : .regular)
+                                    Text(target.description)
+                                        .font(.caption)
+                                        .foregroundStyle(generateTarget == target ? .white.opacity(0.8) : .secondary)
+                                }
+
+                                Spacer()
+
+                                if generateTarget == target {
+                                    Image(systemName: "checkmark")
+                                        .fontWeight(.semibold)
+                                }
+                            }
+                            .padding(10)
+                            .background(generateTarget == target ? Color.accentColor : Color.clear)
+                            .foregroundStyle(generateTarget == target ? .white : .primary)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Spacer()
+
+                // Action buttons
+                HStack {
+                    Button("Cancel") {
+                        showingGeneratePanel = false
+                    }
+                    .buttonStyle(.bordered)
+
+                    Spacer()
+
+                    Button {
+                        showingGeneratePanel = false
+                        Task {
+                            await generationService.generate(
+                                count: generateCount,
+                                target: generateTarget,
+                                preferences: feedStore.preferences.modelPreferences
+                            )
+                        }
+                    } label: {
+                        Label("Generate \(generateCount) Posts", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+            }
+            .padding()
+        }
+        .frame(width: 340, height: 480)
     }
 }
 

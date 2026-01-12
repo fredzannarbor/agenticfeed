@@ -5,7 +5,7 @@ final class iCloudContainer {
     static let shared = iCloudContainer()
 
     /// The iCloud container identifier
-    static let containerIdentifier = "iCloud.com.nimblebooks.asf-client"
+    static let containerIdentifier = "iCloud.com.nimblebooks.agenticfeed"
 
     /// The ubiquity container URL (iCloud Drive)
     var containerURL: URL? {
@@ -69,6 +69,16 @@ final class iCloudContainer {
         activeDirectory.appendingPathComponent("personas.json")
     }
 
+    /// User-created personas (separate from system personas)
+    var userPersonasURL: URL {
+        activeDirectory.appendingPathComponent("user_personas.json")
+    }
+
+    /// Full persona pool (~1000 personas for discovery)
+    var personaPoolURL: URL {
+        activeDirectory.appendingPathComponent("persona_pool.json")
+    }
+
     var preferencesURL: URL {
         activeDirectory.appendingPathComponent("preferences.json")
     }
@@ -79,6 +89,11 @@ final class iCloudContainer {
 
     var responseURL: URL {
         activeDirectory.appendingPathComponent("response.json")
+    }
+
+    /// Subscription receipt data
+    var subscriptionReceiptURL: URL {
+        activeDirectory.appendingPathComponent("subscription_receipt.json")
     }
 
     // MARK: - Initialization

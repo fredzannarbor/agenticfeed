@@ -13,34 +13,53 @@ final class FeedStore: ObservableObject {
     @Published private(set) var lastError: Error?
     @Published var sortMode: SortMode = .newest
 
+    /// Set of persona IDs the user follows. When non-empty, feed shows only these personas.
+    @Published var followedPersonaIds: Set<String> = []
+
+    /// Whether to filter by followed personas
+    var isFilteringByFollows: Bool {
+        !followedPersonaIds.isEmpty
+    }
+
     // MARK: - Computed Properties
 
-    /// Posts sorted according to current sort mode
+    /// Posts filtered by followed personas (if any) and sorted according to current sort mode
     var sortedPosts: [Post] {
+        let filteredPosts = filteredByFollows
+
         switch sortMode {
         case .newest:
-            return posts.sorted { $0.timestamp > $1.timestamp }
+            return filteredPosts.sorted { $0.timestamp > $1.timestamp }
         case .oldest:
-            return posts.sorted { $0.timestamp < $1.timestamp }
+            return filteredPosts.sorted { $0.timestamp < $1.timestamp }
         case .myBalanced:
-            return posts.sorted { preferences.algoScore(for: $0) > preferences.algoScore(for: $1) }
+            return filteredPosts.sorted { preferences.algoScore(for: $0) > preferences.algoScore(for: $1) }
         case .learning:
-            return posts.sorted { $0.learningScore > $1.learningScore }
+            return filteredPosts.sorted { $0.learningScore > $1.learningScore }
         case .engagement:
-            return posts.sorted { $0.engagementScore > $1.engagementScore }
+            return filteredPosts.sorted { $0.engagementScore > $1.engagementScore }
         case .breakthrough:
-            return posts.sorted { $0.breakthroughPotential > $1.breakthroughPotential }
+            return filteredPosts.sorted { $0.breakthroughPotential > $1.breakthroughPotential }
         case .mood:
-            return posts.sorted { $0.moodElevationScore > $1.moodElevationScore }
+            return filteredPosts.sorted { $0.moodElevationScore > $1.moodElevationScore }
         }
     }
 
-    /// Posts that haven't been read yet
-    var unreadPosts: [Post] {
-        guard let lastRead = preferences.lastReadAt else {
+    /// Posts filtered by followed personas
+    /// Returns all posts if no personas are followed (backward compatible)
+    private var filteredByFollows: [Post] {
+        guard isFilteringByFollows else {
             return posts
         }
-        return posts.filter { $0.timestamp > lastRead }
+        return posts.filter { followedPersonaIds.contains($0.personaId) }
+    }
+
+    /// Posts that haven't been read yet (filtered by followed personas)
+    var unreadPosts: [Post] {
+        guard let lastRead = preferences.lastReadAt else {
+            return filteredByFollows
+        }
+        return filteredByFollows.filter { $0.timestamp > lastRead }
     }
 
     /// Count of unread posts
@@ -159,8 +178,9 @@ final class FeedStore: ObservableObject {
             personas = loadedPersonas
             preferences = loadedPrefs
             sortMode = loadedPrefs.defaultSort
+            followedPersonaIds = Set(loadedPrefs.followedPersonaIds)
 
-            print("[FeedStore] Loaded \(posts.count) posts, \(personas.count) personas")
+            print("[FeedStore] Loaded \(posts.count) posts, \(personas.count) personas, following \(followedPersonaIds.count)")
         } catch {
             lastError = error
             print("[FeedStore] Failed to load feed: \(error)")

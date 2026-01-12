@@ -52,6 +52,7 @@ final class ModelOrchestrator: ObservableObject {
         #if os(macOS)
         // Check if Claude Code CLI is available
         let paths = [
+            "/Users/fred/.local/bin/claude",  // User's actual install location
             "/usr/local/bin/claude",
             "/opt/homebrew/bin/claude",
             NSHomeDirectory() + "/.local/bin/claude"
