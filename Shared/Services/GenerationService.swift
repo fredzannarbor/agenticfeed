@@ -30,7 +30,8 @@ final class GenerationService: ObservableObject {
     ///   - count: Number of posts to generate
     ///   - target: Optimization target for neurochemical dimension (optional)
     ///   - preferences: Model preferences for provider selection
-    func generate(count: Int = 10, target: GenerationTarget? = nil, preferences: ModelPreferences? = nil) async {
+    ///   - personaIds: Optional list of persona IDs to generate from (for followed personas)
+    func generate(count: Int = 10, target: GenerationTarget? = nil, preferences: ModelPreferences? = nil, personaIds: [String]? = nil) async {
         isGenerating = true
         lastError = nil
         generatedCount = 0
@@ -47,12 +48,12 @@ final class GenerationService: ObservableObject {
         if let provider = orchestrator.selectProvider(preferences: modelPrefs) {
             selectedProvider = provider
             activeProvider = provider
-            await generateWithRetry(count: count, target: target, provider: provider, preferences: modelPrefs)
+            await generateWithRetry(count: count, target: target, provider: provider, preferences: modelPrefs, personaIds: personaIds)
         } else {
             // Fall back to Claude Max trigger mechanism
             selectedProvider = .claudeMax
             activeProvider = .claudeMax
-            await generateWithRetry(count: count, target: target, provider: .claudeMax, preferences: modelPrefs)
+            await generateWithRetry(count: count, target: target, provider: .claudeMax, preferences: modelPrefs, personaIds: personaIds)
         }
 
         // Calculate duration
@@ -69,7 +70,7 @@ final class GenerationService: ObservableObject {
             success: lastError == nil && generatedCount > 0,
             errorMessage: lastError?.localizedDescription
         )
-        await GenerationHistory.shared.addRecord(record)
+        GenerationHistory.shared.addRecord(record)
 
         // Send notification if generation succeeded
         if generatedCount > 0 && lastError == nil {
@@ -84,14 +85,14 @@ final class GenerationService: ObservableObject {
     }
 
     /// Generate with automatic retry on failure
-    private func generateWithRetry(count: Int, target: GenerationTarget?, provider: ModelProvider, preferences: ModelPreferences) async {
+    private func generateWithRetry(count: Int, target: GenerationTarget?, provider: ModelProvider, preferences: ModelPreferences, personaIds: [String]?) async {
         var delay = retryConfig.initialDelaySeconds
 
         for attempt in 1...retryConfig.maxAttempts {
             currentAttempt = attempt
 
             do {
-                try await generateWithProvider(count: count, target: target, provider: provider, preferences: preferences)
+                try await generateWithProvider(count: count, target: target, provider: provider, preferences: preferences, personaIds: personaIds)
                 // Success - exit retry loop
                 return
             } catch {
@@ -147,31 +148,31 @@ final class GenerationService: ObservableObject {
     }
 
     /// Generate using a specific provider
-    private func generateWithProvider(count: Int, target: GenerationTarget?, provider: ModelProvider, preferences: ModelPreferences) async throws {
+    private func generateWithProvider(count: Int, target: GenerationTarget?, provider: ModelProvider, preferences: ModelPreferences, personaIds: [String]?) async throws {
         switch provider {
         case .claudeMax:
             #if os(macOS)
-            try await generateOnMac(count: count, target: target)
+            try await generateOnMac(count: count, target: target, personaIds: personaIds)
             #else
-            try await triggerFromiOS(count: count, target: target)
+            try await triggerFromiOS(count: count, target: target, personaIds: personaIds)
             #endif
 
         case .ollama:
             #if os(macOS)
-            try await generateWithOllama(count: count, preferences: preferences)
+            try await generateWithOllama(count: count, preferences: preferences, personaIds: personaIds)
             #else
             // iOS can't run Ollama directly - fall back to trigger
-            try await triggerFromiOS(count: count, target: target)
+            try await triggerFromiOS(count: count, target: target, personaIds: personaIds)
             #endif
 
         case .appleFoundation:
-            try await generateWithAppleFoundation(count: count, preferences: preferences)
+            try await generateWithAppleFoundation(count: count, preferences: preferences, personaIds: personaIds)
         }
     }
 
     #if os(macOS)
     /// Generate posts using local Ollama
-    private func generateWithOllama(count: Int, preferences: ModelPreferences) async throws {
+    private func generateWithOllama(count: Int, preferences: ModelPreferences, personaIds: [String]?) async throws {
         guard await orchestrator.ollamaService.isAvailable() else {
             throw ModelError.ollamaNotRunning
         }
@@ -192,7 +193,12 @@ final class GenerationService: ObservableObject {
 
         let decoder = JSONDecoder()
         let personasContainer = try decoder.decode(PersonasContainer.self, from: data)
-        let personas = Array(personasContainer.personas.values.filter { $0.active ?? true })
+        var personas = Array(personasContainer.personas.values.filter { $0.active ?? true })
+
+        // Filter by specific persona IDs if provided
+        if let personaIds = personaIds, !personaIds.isEmpty {
+            personas = personas.filter { personaIds.contains($0.personaId) }
+        }
 
         guard !personas.isEmpty else {
             throw GenerationError.providerFailed("No active personas found")
@@ -227,7 +233,7 @@ final class GenerationService: ObservableObject {
     #endif
 
     /// Generate posts using Apple Foundation Models
-    private func generateWithAppleFoundation(count: Int, preferences: ModelPreferences) async throws {
+    private func generateWithAppleFoundation(count: Int, preferences: ModelPreferences, personaIds: [String]?) async throws {
         guard await orchestrator.appleFoundationService.isAvailable() else {
             throw ModelError.appleFoundationUnavailable
         }
@@ -243,7 +249,12 @@ final class GenerationService: ObservableObject {
 
         let decoder = JSONDecoder()
         let personasContainer = try decoder.decode(PersonasContainer.self, from: data)
-        let personas = Array(personasContainer.personas.values.filter { $0.active ?? true })
+        var personas = Array(personasContainer.personas.values.filter { $0.active ?? true })
+
+        // Filter by specific persona IDs if provided
+        if let personaIds = personaIds, !personaIds.isEmpty {
+            personas = personas.filter { personaIds.contains($0.personaId) }
+        }
 
         guard !personas.isEmpty else {
             throw GenerationError.providerFailed("No active personas found")
@@ -342,11 +353,11 @@ final class GenerationService: ObservableObject {
         ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
     }
 
-    private func generateOnMac(count: Int, target: GenerationTarget?) async throws {
+    private func generateOnMac(count: Int, target: GenerationTarget?, personaIds: [String]?) async throws {
         // If sandboxed (App Store version), use trigger mechanism via iCloud
         if isRunningInSandbox {
             print("[GenerationService] Running in sandbox, using trigger mechanism")
-            try await triggerViaLaunchAgent(count: count, target: target)
+            try await triggerViaLaunchAgent(count: count, target: target, personaIds: personaIds)
             return
         }
 
@@ -371,6 +382,9 @@ final class GenerationService: ObservableObject {
         }
 
         var prompt = "Run /socialfeed to generate \(count) new posts"
+        if let personaIds = personaIds, !personaIds.isEmpty {
+            prompt += " from these personas only: \(personaIds.joined(separator: ", "))"
+        }
         if let target = target, target != .balanced {
             prompt += " optimized for \(target.rawValue.lowercased()) (high \(target.rawValue.lowercased()) scores)"
         }
@@ -390,22 +404,41 @@ final class GenerationService: ObservableObject {
 
         try process.run()
 
-        let timeout = DispatchTime.now() + .seconds(120)
-        let semaphore = DispatchSemaphore(value: 0)
+        // Use continuation with GCD for Swift 6 compatibility
+        // (process.waitUntilExit() blocks, so run it off the cooperative pool)
+        let timeoutSeconds: TimeInterval = 120
+        let terminationStatus: Int32 = try await withCheckedThrowingContinuation { continuation in
+            var hasResumed = false
+            let lock = NSLock()
 
-        DispatchQueue.global().async {
-            process.waitUntilExit()
-            semaphore.signal()
+            // Run blocking waitUntilExit on global queue
+            DispatchQueue.global().async {
+                process.waitUntilExit()
+                lock.lock()
+                if !hasResumed {
+                    hasResumed = true
+                    lock.unlock()
+                    continuation.resume(returning: process.terminationStatus)
+                } else {
+                    lock.unlock()
+                }
+            }
+
+            // Timeout on global queue
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeoutSeconds) {
+                lock.lock()
+                if !hasResumed {
+                    hasResumed = true
+                    lock.unlock()
+                    process.terminate()
+                    continuation.resume(throwing: GenerationError.timeout)
+                } else {
+                    lock.unlock()
+                }
+            }
         }
 
-        let result = semaphore.wait(timeout: timeout)
-
-        if result == .timedOut {
-            process.terminate()
-            throw GenerationError.timeout
-        }
-
-        if process.terminationStatus != 0 {
+        if terminationStatus != 0 {
             let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
             let errorString = String(data: errorData, encoding: .utf8) ?? "Unknown error"
             throw GenerationError.claudeFailed(errorString)
@@ -416,9 +449,9 @@ final class GenerationService: ObservableObject {
     }
 
     /// Trigger generation via launch agent (for sandboxed App Store version)
-    private func triggerViaLaunchAgent(count: Int, target: GenerationTarget?) async throws {
+    private func triggerViaLaunchAgent(count: Int, target: GenerationTarget?, personaIds: [String]? = nil) async throws {
         let targetFilter = target != nil && target != .balanced ? target!.rawValue.lowercased() : nil
-        let trigger = TriggerRequest(postCount: count, personaFilter: targetFilter)
+        let trigger = TriggerRequest(postCount: count, personaFilter: targetFilter, personaIds: personaIds)
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -458,6 +491,12 @@ final class GenerationService: ObservableObject {
     }
 
     private func syncToiCloud() async {
+        // Only sync if iCloud is available - otherwise we'd be copying to the same location
+        guard container.isAvailable, let iCloudDocs = container.documentsURL else {
+            print("[GenerationService] iCloud not available, skipping sync (local files already in place)")
+            return
+        }
+
         let localFeed = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".claude-social-feed")
 
@@ -465,22 +504,29 @@ final class GenerationService: ObservableObject {
         let localPersonas = localFeed.appendingPathComponent("personas.json")
         let localPrefs = localFeed.appendingPathComponent("preferences.json")
 
+        let iCloudPosts = iCloudDocs.appendingPathComponent("posts.json")
+        let iCloudPersonas = iCloudDocs.appendingPathComponent("personas.json")
+        let iCloudPrefs = iCloudDocs.appendingPathComponent("preferences.json")
+
         do {
-            // Remove old files first
-            try? FileManager.default.removeItem(at: container.postsURL)
-            try? FileManager.default.removeItem(at: container.personasURL)
+            // Remove old iCloud files first
+            try? FileManager.default.removeItem(at: iCloudPosts)
+            try? FileManager.default.removeItem(at: iCloudPersonas)
+            try? FileManager.default.removeItem(at: iCloudPrefs)
 
             if FileManager.default.fileExists(atPath: localPosts.path) {
-                try FileManager.default.copyItem(at: localPosts, to: container.postsURL)
+                try FileManager.default.copyItem(at: localPosts, to: iCloudPosts)
+                print("[GenerationService] Synced posts.json to iCloud")
             }
             if FileManager.default.fileExists(atPath: localPersonas.path) {
-                try FileManager.default.copyItem(at: localPersonas, to: container.personasURL)
+                try FileManager.default.copyItem(at: localPersonas, to: iCloudPersonas)
             }
             if FileManager.default.fileExists(atPath: localPrefs.path) {
-                try FileManager.default.copyItem(at: localPrefs, to: container.preferencesURL)
+                try FileManager.default.copyItem(at: localPrefs, to: iCloudPrefs)
             }
+            print("[GenerationService] Sync to iCloud complete")
         } catch {
-            print("Sync to iCloud failed: \(error)")
+            print("[GenerationService] Sync to iCloud failed: \(error)")
         }
     }
     #endif
@@ -517,7 +563,8 @@ final class GenerationService: ObservableObject {
     /// Generate posts directly to cache (background, non-blocking)
     func generateToCache(count: Int, target: GenerationTarget?, preferences: ModelPreferences?) async {
         // Don't set isGenerating for cache generation - it runs silently
-        let modelPrefs = preferences ?? .default
+        // Note: preferences reserved for future use with alternative providers
+        _ = preferences ?? .default
 
         print("[GenerationService] Generating \(count) posts to cache...")
 
@@ -586,22 +633,41 @@ final class GenerationService: ObservableObject {
 
         try process.run()
 
-        let timeout = DispatchTime.now() + .seconds(180)
-        let semaphore = DispatchSemaphore(value: 0)
+        // Use continuation with GCD for Swift 6 compatibility
+        // (process.waitUntilExit() blocks, so run it off the cooperative pool)
+        let timeoutSeconds: TimeInterval = 180
+        let terminationStatus: Int32 = try await withCheckedThrowingContinuation { continuation in
+            var hasResumed = false
+            let lock = NSLock()
 
-        DispatchQueue.global().async {
-            process.waitUntilExit()
-            semaphore.signal()
+            // Run blocking waitUntilExit on global queue
+            DispatchQueue.global().async {
+                process.waitUntilExit()
+                lock.lock()
+                if !hasResumed {
+                    hasResumed = true
+                    lock.unlock()
+                    continuation.resume(returning: process.terminationStatus)
+                } else {
+                    lock.unlock()
+                }
+            }
+
+            // Timeout on global queue
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeoutSeconds) {
+                lock.lock()
+                if !hasResumed {
+                    hasResumed = true
+                    lock.unlock()
+                    process.terminate()
+                    continuation.resume(throwing: GenerationError.timeout)
+                } else {
+                    lock.unlock()
+                }
+            }
         }
 
-        let result = semaphore.wait(timeout: timeout)
-
-        if result == .timedOut {
-            process.terminate()
-            throw GenerationError.timeout
-        }
-
-        if process.terminationStatus != 0 {
+        if terminationStatus != 0 {
             let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
             let errorString = String(data: errorData, encoding: .utf8) ?? "Unknown error"
             throw GenerationError.claudeFailed(errorString)
@@ -697,10 +763,10 @@ final class GenerationService: ObservableObject {
     #endif
 
     #if os(iOS)
-    private func triggerFromiOS(count: Int, target: GenerationTarget?) async throws {
+    private func triggerFromiOS(count: Int, target: GenerationTarget?, personaIds: [String]?) async throws {
         // Write trigger file to iCloud for Mac to pick up
         let targetFilter = target != nil && target != .balanced ? target!.rawValue.lowercased() : nil
-        let trigger = TriggerRequest(postCount: count, personaFilter: targetFilter)
+        let trigger = TriggerRequest(postCount: count, personaFilter: targetFilter, personaIds: personaIds)
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

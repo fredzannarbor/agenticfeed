@@ -574,10 +574,13 @@ struct FeedView: View {
                     Button {
                         showingGeneratePanel = false
                         Task {
+                            // Pass followed persona IDs if filtering by follows
+                            let personaIds = feedStore.isFilteringByFollows ? Array(feedStore.followedPersonaIds) : nil
                             await generationService.generate(
                                 count: generateCount,
                                 target: generateTarget,
-                                preferences: feedStore.preferences.modelPreferences
+                                preferences: feedStore.preferences.modelPreferences,
+                                personaIds: personaIds
                             )
                         }
                     } label: {

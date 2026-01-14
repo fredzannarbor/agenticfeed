@@ -5,14 +5,16 @@ struct TriggerRequest: Codable {
     let requestId: String
     let requestedAt: Date
     let postCount: Int
-    let personaFilter: String?
+    let personaFilter: String?  // Optimization target filter (deprecated, use personaIds)
+    let personaIds: [String]?   // Specific persona IDs to generate from
     let status: TriggerStatus
 
-    init(postCount: Int = 10, personaFilter: String? = nil) {
+    init(postCount: Int = 10, personaFilter: String? = nil, personaIds: [String]? = nil) {
         self.requestId = UUID().uuidString
         self.requestedAt = Date()
         self.postCount = postCount
         self.personaFilter = personaFilter
+        self.personaIds = personaIds
         self.status = .pending
     }
 
@@ -21,6 +23,7 @@ struct TriggerRequest: Codable {
         case requestedAt = "requested_at"
         case postCount = "post_count"
         case personaFilter = "persona_filter"
+        case personaIds = "persona_ids"
         case status
     }
 
@@ -29,6 +32,7 @@ struct TriggerRequest: Codable {
         requestId = try container.decode(String.self, forKey: .requestId)
         postCount = try container.decodeIfPresent(Int.self, forKey: .postCount) ?? 10
         personaFilter = try container.decodeIfPresent(String.self, forKey: .personaFilter)
+        personaIds = try container.decodeIfPresent([String].self, forKey: .personaIds)
 
         if let dateString = try container.decodeIfPresent(String.self, forKey: .requestedAt) {
             requestedAt = ISO8601DateFormatter().date(from: dateString) ?? Date()
@@ -49,6 +53,7 @@ struct TriggerRequest: Codable {
         try container.encode(ISO8601DateFormatter().string(from: requestedAt), forKey: .requestedAt)
         try container.encode(postCount, forKey: .postCount)
         try container.encodeIfPresent(personaFilter, forKey: .personaFilter)
+        try container.encodeIfPresent(personaIds, forKey: .personaIds)
         try container.encode(status.rawValue, forKey: .status)
     }
 }

@@ -135,8 +135,6 @@ enum TriggerError: LocalizedError {
 extension TriggerService {
     /// Watch for trigger files and process them (Mac only)
     func startWatching() {
-        let triggerURL = container.triggerURL
-
         // Use DispatchSource for file monitoring
         let fileDescriptor = open(container.activeDirectory.path, O_EVTONLY)
         guard fileDescriptor >= 0 else {

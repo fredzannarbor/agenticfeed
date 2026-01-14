@@ -106,15 +106,29 @@ struct PostView: View {
                     }
 
                     Button {
-                        shareToBluesky()
+                        shareToThreads()
                     } label: {
-                        Label("Bluesky", systemImage: "cloud")
+                        Label("Threads", systemImage: "at.circle")
                     }
 
                     Button {
                         shareToLinkedIn()
                     } label: {
                         Label("LinkedIn", systemImage: "link")
+                    }
+
+                    Button {
+                        shareToSubstackNotes()
+                    } label: {
+                        Label("Substack Notes", systemImage: "note.text")
+                    }
+
+                    Divider()
+
+                    Button {
+                        shareToBluesky()
+                    } label: {
+                        Label("Bluesky", systemImage: "cloud")
                     }
 
                     Button {
@@ -213,6 +227,11 @@ struct PostView: View {
         openURL(url)
     }
 
+    private func shareToThreads() {
+        let url = URL(string: "https://www.threads.net/intent/post?text=\(encodedShareText)")!
+        openURL(url)
+    }
+
     private func shareToLinkedIn() {
         // LinkedIn requires URL sharing, so we encode the text in a creative way
         let title = "\(persona?.glyph ?? "📝") \(post.personaName)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
@@ -231,6 +250,19 @@ struct PostView: View {
     private func shareToReddit() {
         let title = "\(persona?.glyph ?? "") \(post.personaName): \(post.content.prefix(100))...".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         let url = URL(string: "https://www.reddit.com/submit?title=\(title)&selftext=true")!
+        openURL(url)
+    }
+
+    private func shareToSubstackNotes() {
+        // Substack Notes doesn't have a direct intent URL, open the notes page
+        // User can paste from clipboard after copying
+        #if os(iOS)
+        UIPasteboard.general.string = shortShareText
+        #elseif os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(shortShareText, forType: .string)
+        #endif
+        let url = URL(string: "https://substack.com/notes")!
         openURL(url)
     }
 
