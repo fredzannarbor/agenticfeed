@@ -12,6 +12,7 @@ final class FeedStore: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var lastError: Error?
     @Published var sortMode: SortMode = .newest
+    @Published private(set) var cachedPostCount: Int = 0
 
     /// Set of persona IDs the user follows. When non-empty, feed shows only these personas.
     @Published var followedPersonaIds: Set<String> = []
@@ -181,6 +182,9 @@ final class FeedStore: ObservableObject {
             followedPersonaIds = Set(loadedPrefs.followedPersonaIds)
 
             print("[FeedStore] Loaded \(posts.count) posts, \(personas.count) personas, following \(followedPersonaIds.count)")
+
+            // Also load cache count for UI
+            await loadCacheCount()
         } catch {
             lastError = error
             print("[FeedStore] Failed to load feed: \(error)")
@@ -252,6 +256,69 @@ final class FeedStore: ObservableObject {
     func markAllAsRead() async throws {
         preferences.lastReadAt = Date()
         try await savePreferences()
+    }
+
+    // MARK: - Post Cache
+
+    /// Load the count of cached posts (for UI display)
+    func loadCacheCount() async {
+        let url = container.postCacheURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            cachedPostCount = 0
+            return
+        }
+
+        do {
+            let data = try Data(contentsOf: url)
+            let cached = try decoder.decode([Post].self, from: data)
+            cachedPostCount = cached.count
+            print("[FeedStore] Cache has \(cachedPostCount) posts ready")
+        } catch {
+            cachedPostCount = 0
+            print("[FeedStore] Failed to load cache count: \(error)")
+        }
+    }
+
+    /// Load cached posts from storage
+    private func loadCachedPosts() async throws -> [Post] {
+        let url = container.postCacheURL
+        container.startDownloadingIfNeeded(url)
+
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return []
+        }
+
+        let data = try Data(contentsOf: url)
+        return try decoder.decode([Post].self, from: data)
+    }
+
+    /// Reveal cached posts - moves them from cache to visible posts
+    /// Returns the number of posts revealed
+    @discardableResult
+    func revealCachedPosts() async throws -> Int {
+        let cachedPosts = try await loadCachedPosts()
+        guard !cachedPosts.isEmpty else {
+            print("[FeedStore] No cached posts to reveal")
+            return 0
+        }
+
+        // Prepend cached posts to existing posts
+        let existingPosts = posts
+        let combinedPosts = cachedPosts + existingPosts
+
+        // Save combined posts
+        let postsData = try encoder.encode(combinedPosts)
+        try postsData.write(to: container.postsURL, options: .atomic)
+
+        // Clear the cache
+        try FileManager.default.removeItem(at: container.postCacheURL)
+
+        // Update state
+        posts = combinedPosts
+        cachedPostCount = 0
+
+        print("[FeedStore] Revealed \(cachedPosts.count) cached posts")
+        return cachedPosts.count
     }
 
     // MARK: - iCloud Monitoring

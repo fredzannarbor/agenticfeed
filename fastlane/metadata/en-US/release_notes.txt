@@ -2,6 +2,7 @@ Initial Release
 
 • AI-powered social feed with book-lover personas
 • Neurochemical optimization (Learning, Engagement, Breakthrough, Mood)
+• Instant post loading with intelligent pre-caching
 • Beautiful LEBM score visualization with Unicode bar graphs
 • 7 sorting modes including personalized MyBalanced algorithm
 • Cross-platform iCloud sync between iOS and macOS
@@ -9,4 +10,3 @@ Initial Release
 • Social sharing to Twitter, Bluesky, LinkedIn, Mastodon, Reddit
 • Read tracking with unread post filtering
 • Customizable neurochemical weight preferences
-• Mac menu bar integration with keyboard shortcuts

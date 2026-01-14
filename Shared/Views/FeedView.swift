@@ -38,6 +38,7 @@ struct FeedView: View {
     @State private var showingSettings = false
     @State private var showingError = false
     @State private var showingGeneratePanel = false
+    @State private var showingLaunchAgentSetup = false
     @State private var generateCount = 5
     @State private var generateTarget: GenerationTarget = .balanced
     @AppStorage("feedZoomLevel") private var zoomLevel: Double = 100
@@ -69,6 +70,11 @@ struct FeedView: View {
             .sheet(isPresented: $showingGeneratePanel) {
                 generatePanel
             }
+            #if os(macOS)
+            .sheet(isPresented: $showingLaunchAgentSetup) {
+                LaunchAgentSetupView()
+            }
+            #endif
             .alert("Generation Error", isPresented: $showingError) {
                 Button("OK") {}
             } message: {
@@ -90,6 +96,21 @@ struct FeedView: View {
         }
         .task {
             await feedStore.load()
+
+            // Check if launch agent setup is needed (macOS only)
+            #if os(macOS)
+            if LaunchAgentSetupView.shouldShowSetup {
+                showingLaunchAgentSetup = true
+            }
+            #endif
+
+            // Start background cache refill if needed
+            if feedStore.cachedPostCount < GenerationService.cacheTargetSize {
+                Task.detached { [generationService, feedStore] in
+                    await generationService.refillCacheIfNeeded(preferences: feedStore.preferences.modelPreferences)
+                    await feedStore.loadCacheCount()
+                }
+            }
         }
     }
 
@@ -166,14 +187,71 @@ struct FeedView: View {
     // MARK: - App Header
 
     private var appHeader: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 8) {
             Text("Neuro-safe social feed with AI personas powered by your Claude Max account.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+
+            Button {
+                Task {
+                    await loadNewPosts()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus.circle.fill")
+                    if feedStore.cachedPostCount > 0 {
+                        Text("New posts (\(feedStore.cachedPostCount) ready)")
+                            .fontWeight(.medium)
+                    } else {
+                        Text("New posts")
+                            .fontWeight(.medium)
+                    }
+                }
+                .font(.headline)
+                .foregroundStyle(.blue)
+            }
+            .buttonStyle(.plain)
+            .disabled(generationService.isGenerating)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
+    }
+
+    /// Load new posts - instant from cache if available, otherwise show generate panel
+    private func loadNewPosts() async {
+        if feedStore.cachedPostCount > 0 {
+            // Instant load from cache
+            do {
+                let revealed = try await feedStore.revealCachedPosts()
+                print("[FeedView] Revealed \(revealed) cached posts instantly")
+
+                // Trigger background refill
+                Task.detached { [generationService, feedStore] in
+                    await generationService.refillCacheIfNeeded(preferences: feedStore.preferences.modelPreferences)
+                    await feedStore.loadCacheCount()
+                }
+            } catch {
+                print("[FeedView] Failed to reveal cache: \(error)")
+                showGeneratePanelOrSetup()
+            }
+        } else {
+            // No cache - show generate panel (or setup if needed)
+            showGeneratePanelOrSetup()
+        }
+    }
+
+    /// Show generate panel, or setup prompt if launch agent not installed
+    private func showGeneratePanelOrSetup() {
+        #if os(macOS)
+        if !LaunchAgentSetupView.isLaunchAgentInstalled && !LaunchAgentSetupView.hasCompletedSetup {
+            showingLaunchAgentSetup = true
+        } else {
+            showingGeneratePanel = true
+        }
+        #else
+        showingGeneratePanel = true
+        #endif
     }
 
     // MARK: - Sort and Settings Row

@@ -161,7 +161,7 @@ final class GenerationService: ObservableObject {
             try await generateWithOllama(count: count, preferences: preferences)
             #else
             // iOS can't run Ollama directly - fall back to trigger
-            try await triggerFromiOS(count: count)
+            try await triggerFromiOS(count: count, target: target)
             #endif
 
         case .appleFoundation:
@@ -337,10 +337,22 @@ final class GenerationService: ObservableObject {
     }
 
     #if os(macOS)
+    /// Check if running in App Sandbox
+    private var isRunningInSandbox: Bool {
+        ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+    }
+
     private func generateOnMac(count: Int, target: GenerationTarget?) async throws {
-        // Find claude executable
+        // If sandboxed (App Store version), use trigger mechanism via iCloud
+        if isRunningInSandbox {
+            print("[GenerationService] Running in sandbox, using trigger mechanism")
+            try await triggerViaLaunchAgent(count: count, target: target)
+            return
+        }
+
+        // Non-sandboxed: run Claude CLI directly
         let claudePaths = [
-            "/Users/fred/.local/bin/claude",  // User's actual install location
+            "/Users/fred/.local/bin/claude",
             "/usr/local/bin/claude",
             "/opt/homebrew/bin/claude",
             "\(NSHomeDirectory())/.local/bin/claude"
@@ -358,7 +370,6 @@ final class GenerationService: ObservableObject {
             throw GenerationError.claudeNotFound
         }
 
-        // Build prompt with optional target optimization
         var prompt = "Run /socialfeed to generate \(count) new posts"
         if let target = target, target != .balanced {
             prompt += " optimized for \(target.rawValue.lowercased()) (high \(target.rawValue.lowercased()) scores)"
@@ -368,7 +379,6 @@ final class GenerationService: ObservableObject {
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = ["--permission-mode", "bypassPermissions", "-p", prompt]
 
-        // Set up environment
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:\(NSHomeDirectory())/.local/bin"
         process.environment = env
@@ -380,7 +390,6 @@ final class GenerationService: ObservableObject {
 
         try process.run()
 
-        // Wait for completion (with timeout)
         let timeout = DispatchTime.now() + .seconds(120)
         let semaphore = DispatchSemaphore(value: 0)
 
@@ -402,10 +411,50 @@ final class GenerationService: ObservableObject {
             throw GenerationError.claudeFailed(errorString)
         }
 
-        // Sync from local feed to iCloud
         await syncToiCloud()
-
         generatedCount = count
+    }
+
+    /// Trigger generation via launch agent (for sandboxed App Store version)
+    private func triggerViaLaunchAgent(count: Int, target: GenerationTarget?) async throws {
+        let targetFilter = target != nil && target != .balanced ? target!.rawValue.lowercased() : nil
+        let trigger = TriggerRequest(postCount: count, personaFilter: targetFilter)
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted]
+
+        let data = try encoder.encode(trigger)
+        try data.write(to: container.triggerURL, options: .atomic)
+
+        print("[GenerationService] Wrote trigger to: \(container.triggerURL.path)")
+
+        // Poll for response (launch agent will process and write response)
+        let startTime = Date()
+        let timeout: TimeInterval = 180 // 3 minutes for generation
+
+        while Date().timeIntervalSince(startTime) < timeout {
+            try await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
+
+            if FileManager.default.fileExists(atPath: container.responseURL.path) {
+                let responseData = try Data(contentsOf: container.responseURL)
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let response = try decoder.decode(TriggerResponse.self, from: responseData)
+
+                // Clean up
+                try? FileManager.default.removeItem(at: container.responseURL)
+
+                if response.success {
+                    generatedCount = response.postsGenerated
+                    return
+                } else {
+                    throw GenerationError.claudeFailed(response.errorMessage ?? "Unknown error")
+                }
+            }
+        }
+
+        throw GenerationError.timeout
     }
 
     private func syncToiCloud() async {
@@ -432,6 +481,217 @@ final class GenerationService: ObservableObject {
             }
         } catch {
             print("Sync to iCloud failed: \(error)")
+        }
+    }
+    #endif
+
+    // MARK: - Cache Generation
+
+    /// Target cache size
+    static let cacheTargetSize = 10
+
+    /// Check if cache needs refilling and generate if needed
+    func refillCacheIfNeeded(preferences: ModelPreferences? = nil) async {
+        let cacheURL = container.postCacheURL
+        var currentCacheCount = 0
+
+        // Check current cache size
+        if FileManager.default.fileExists(atPath: cacheURL.path),
+           let data = try? Data(contentsOf: cacheURL) {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            if let cached = try? decoder.decode([Post].self, from: data) {
+                currentCacheCount = cached.count
+            }
+        }
+
+        let needed = Self.cacheTargetSize - currentCacheCount
+        if needed > 0 {
+            print("[GenerationService] Cache has \(currentCacheCount) posts, generating \(needed) more")
+            await generateToCache(count: needed, target: .balanced, preferences: preferences)
+        } else {
+            print("[GenerationService] Cache is full with \(currentCacheCount) posts")
+        }
+    }
+
+    /// Generate posts directly to cache (background, non-blocking)
+    func generateToCache(count: Int, target: GenerationTarget?, preferences: ModelPreferences?) async {
+        // Don't set isGenerating for cache generation - it runs silently
+        let modelPrefs = preferences ?? .default
+
+        print("[GenerationService] Generating \(count) posts to cache...")
+
+        #if os(macOS)
+        do {
+            try await generateToCacheOnMac(count: count, target: target)
+        } catch {
+            print("[GenerationService] Cache generation failed: \(error.localizedDescription)")
+        }
+        #else
+        // iOS: Use trigger mechanism but save to cache
+        // For now, iOS doesn't pre-cache (would need Mac support)
+        print("[GenerationService] Cache pre-generation not supported on iOS")
+        #endif
+    }
+
+    #if os(macOS)
+    /// Generate posts to cache file on Mac
+    private func generateToCacheOnMac(count: Int, target: GenerationTarget?) async throws {
+        // If sandboxed, use trigger mechanism - posts go to main file via launch agent
+        // then we move them to cache
+        if isRunningInSandbox {
+            try await triggerViaLaunchAgent(count: count, target: target)
+            // Posts are now in the iCloud posts file, move to cache
+            await movePostsFromiCloudToCache(count: count)
+            return
+        }
+
+        // Non-sandboxed: run Claude CLI directly
+        let claudePaths = [
+            "/Users/fred/.local/bin/claude",
+            "/usr/local/bin/claude",
+            "/opt/homebrew/bin/claude",
+            "\(NSHomeDirectory())/.local/bin/claude"
+        ]
+
+        var claudePath: String?
+        for path in claudePaths {
+            if FileManager.default.fileExists(atPath: path) {
+                claudePath = path
+                break
+            }
+        }
+
+        guard let executablePath = claudePath else {
+            throw GenerationError.claudeNotFound
+        }
+
+        var prompt = "Run /socialfeed to generate \(count) new posts"
+        if let target = target, target != .balanced {
+            prompt += " optimized for \(target.rawValue.lowercased())"
+        }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executablePath)
+        process.arguments = ["--permission-mode", "bypassPermissions", "-p", prompt]
+
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:\(NSHomeDirectory())/.local/bin"
+        process.environment = env
+
+        let outputPipe = Pipe()
+        let errorPipe = Pipe()
+        process.standardOutput = outputPipe
+        process.standardError = errorPipe
+
+        try process.run()
+
+        let timeout = DispatchTime.now() + .seconds(180)
+        let semaphore = DispatchSemaphore(value: 0)
+
+        DispatchQueue.global().async {
+            process.waitUntilExit()
+            semaphore.signal()
+        }
+
+        let result = semaphore.wait(timeout: timeout)
+
+        if result == .timedOut {
+            process.terminate()
+            throw GenerationError.timeout
+        }
+
+        if process.terminationStatus != 0 {
+            let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+            let errorString = String(data: errorData, encoding: .utf8) ?? "Unknown error"
+            throw GenerationError.claudeFailed(errorString)
+        }
+
+        await moveNewPostsToCache(count: count)
+    }
+
+    /// Move posts from iCloud posts file to cache (for sandboxed version)
+    private func movePostsFromiCloudToCache(count: Int) async {
+        let postsURL = container.postsURL
+        guard FileManager.default.fileExists(atPath: postsURL.path) else { return }
+
+        do {
+            let data = try Data(contentsOf: postsURL)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            var allPosts = try decoder.decode([Post].self, from: data)
+
+            let postsForCache = Array(allPosts.prefix(count))
+            allPosts = Array(allPosts.dropFirst(count))
+
+            var existingCache: [Post] = []
+            let cacheURL = container.postCacheURL
+            if FileManager.default.fileExists(atPath: cacheURL.path),
+               let cacheData = try? Data(contentsOf: cacheURL) {
+                existingCache = (try? decoder.decode([Post].self, from: cacheData)) ?? []
+            }
+
+            let newCache = postsForCache + existingCache
+
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+
+            let cacheData = try encoder.encode(newCache)
+            try cacheData.write(to: cacheURL, options: .atomic)
+
+            let postsData = try encoder.encode(allPosts)
+            try postsData.write(to: postsURL, options: .atomic)
+
+            print("[GenerationService] Moved \(postsForCache.count) posts to cache")
+        } catch {
+            print("[GenerationService] Failed to move posts to cache: \(error)")
+        }
+    }
+
+    /// Move the most recent posts from posts.json to cache
+    private func moveNewPostsToCache(count: Int) async {
+        let localFeed = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".claude-social-feed")
+        let localPosts = localFeed.appendingPathComponent("posts.json")
+
+        guard FileManager.default.fileExists(atPath: localPosts.path) else { return }
+
+        do {
+            let data = try Data(contentsOf: localPosts)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            var allPosts = try decoder.decode([Post].self, from: data)
+
+            // Take the newest posts for cache
+            let postsForCache = Array(allPosts.prefix(count))
+            allPosts = Array(allPosts.dropFirst(count))
+
+            // Load existing cache and append
+            var existingCache: [Post] = []
+            let cacheURL = container.postCacheURL
+            if FileManager.default.fileExists(atPath: cacheURL.path),
+               let cacheData = try? Data(contentsOf: cacheURL) {
+                existingCache = (try? decoder.decode([Post].self, from: cacheData)) ?? []
+            }
+
+            let newCache = postsForCache + existingCache
+
+            // Save updated cache
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+
+            let cacheData = try encoder.encode(newCache)
+            try cacheData.write(to: cacheURL, options: .atomic)
+
+            // Save remaining posts back to local file
+            let postsData = try encoder.encode(allPosts)
+            try postsData.write(to: localPosts, options: .atomic)
+
+            print("[GenerationService] Moved \(postsForCache.count) posts to cache (total cache: \(newCache.count))")
+        } catch {
+            print("[GenerationService] Failed to move posts to cache: \(error)")
         }
     }
     #endif

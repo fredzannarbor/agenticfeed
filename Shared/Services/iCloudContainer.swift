@@ -96,6 +96,11 @@ final class iCloudContainer {
         activeDirectory.appendingPathComponent("subscription_receipt.json")
     }
 
+    /// Pre-cached posts for instant loading
+    var postCacheURL: URL {
+        activeDirectory.appendingPathComponent("post_cache.json")
+    }
+
     // MARK: - Initialization
 
     private init() {

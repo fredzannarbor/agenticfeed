@@ -1,16 +1,15 @@
 # Fastlane Appfile for AgenticFeed
-# Update with your Apple Developer credentials
 
 app_identifier "com.nimblebooks.agenticfeed"
 
-# Your Apple ID email
-# apple_id "your-email@example.com"
+# Apple ID email
+apple_id "wfz@nimblebooks.com"
 
-# Your Developer Portal Team ID
-# team_id "YOUR_TEAM_ID"
+# Developer Portal Team ID
+team_id "G33U644FJ6"
 
-# App Store Connect Team ID (if different)
-# itc_team_id "YOUR_ITC_TEAM_ID"
+# App Store Connect Team ID
+itc_team_id "G33U644FJ6"
 
 # For multiple platforms, uncomment as needed:
 for_platform :ios do
