@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block title %}Results - AgenticFeed Comparison{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 py-12">
+    <div class="container mx-auto px-4">
+        <div class="max-w-3xl mx-auto">
+            <!-- Thank You Header -->
+            <div class="text-center mb-12">
+                <div class="text-6xl mb-4">🎉</div>
+                <h1 class="text-4xl font-bold text-white mb-4">
+                    Thanks for participating!
+                </h1>
+                <p class="text-xl text-gray-300">
+                    You preferred:
+                    {% if user_vote.preferred == 'agenticfeed' %}
+                    <span class="text-green-400 font-semibold">AgenticFeed</span> 🧠
+                    {% else %}
+                    <span class="text-red-400 font-semibold">Traditional Feed</span> 📱
+                    {% endif %}
+                </p>
+            </div>
+
+            <!-- Aggregate Results -->
+            <div class="bg-white/10 backdrop-blur-sm rounded-xl p-8 mb-8">
+                <h2 class="text-2xl font-semibold text-white text-center mb-8">
+                    What {{ stats.total }} participants chose
+                </h2>
+
+                <!-- Visual Bar Chart -->
+                <div class="max-w-md mx-auto mb-8">
+                    <div class="flex items-center gap-4 mb-4">
+                        <div class="w-32 text-right text-gray-400 text-sm">Traditional</div>
+                        <div class="flex-1 bg-gray-800 rounded-full h-8 overflow-hidden">
+                            <div class="bg-gradient-to-r from-red-600 to-red-500 h-full rounded-full flex items-center justify-end pr-3"
+                                 style="width: {{ stats.traditional_pct }}%">
+                                <span class="text-white text-sm font-medium">{{ stats.traditional_pct }}%</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <div class="w-32 text-right text-gray-400 text-sm">AgenticFeed</div>
+                        <div class="flex-1 bg-gray-800 rounded-full h-8 overflow-hidden">
+                            <div class="bg-gradient-to-r from-green-600 to-green-500 h-full rounded-full flex items-center justify-end pr-3"
+                                 style="width: {{ stats.agenticfeed_pct }}%">
+                                <span class="text-white text-sm font-medium">{{ stats.agenticfeed_pct }}%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Average Ratings -->
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="text-center">
+                        <h3 class="text-red-400 font-medium mb-4">Traditional Feed Averages</h3>
+                        <div class="space-y-2 text-gray-300">
+                            <div class="flex justify-between items-center">
+                                <span>Anxiety Level:</span>
+                                <span class="font-mono">{{ stats.avg_traditional_anxiety }}/5</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span>Engagement Quality:</span>
+                                <span class="font-mono">{{ stats.avg_traditional_engagement }}/5</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-center">
+                        <h3 class="text-green-400 font-medium mb-4">AgenticFeed Averages</h3>
+                        <div class="space-y-2 text-gray-300">
+                            <div class="flex justify-between items-center">
+                                <span>Calm/Clarity:</span>
+                                <span class="font-mono">{{ stats.avg_agenticfeed_calm }}/5</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span>Learning Value:</span>
+                                <span class="font-mono">{{ stats.avg_agenticfeed_learning }}/5</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Key Insight -->
+            {% if stats.agenticfeed_pct > 50 %}
+            <div class="bg-green-900/30 border border-green-700/50 rounded-xl p-6 mb-8 text-center">
+                <h3 class="text-xl font-semibold text-green-300 mb-2">
+                    The majority prefer neurochemically-optimized content
+                </h3>
+                <p class="text-gray-300">
+                    When given the choice, most people feel better with content designed
+                    for their well-being rather than engagement maximization.
+                </p>
+            </div>
+            {% endif %}
+
+            <!-- What is AgenticFeed -->
+            <div class="bg-white/5 rounded-xl p-8 mb-8">
+                <h2 class="text-2xl font-semibold text-white text-center mb-6">
+                    Ready to make the switch?
+                </h2>
+
+                <div class="text-center text-gray-300 mb-8">
+                    <p class="mb-4">
+                        <strong class="text-white">AgenticFeed</strong> is a revolutionary social media reader
+                        designed for your psychological well-being.
+                    </p>
+                    <p>
+                        Instead of doomscrolling through algorithmic feeds optimized for engagement,
+                        discover a neuro-safe alternative powered by AI personas who share
+                        book insights and intellectual content.
+                    </p>
+                </div>
+
+                <!-- Features Grid -->
+                <div class="grid md:grid-cols-2 gap-4 mb-8">
+                    <div class="bg-white/5 rounded-lg p-4">
+                        <div class="text-2xl mb-2">🧠</div>
+                        <h4 class="font-medium text-white mb-1">Neurochemical Optimization</h4>
+                        <p class="text-sm text-gray-400">Every post scored for Learning, Engagement, Breakthrough, and Mood</p>
+                    </div>
+                    <div class="bg-white/5 rounded-lg p-4">
+                        <div class="text-2xl mb-2">🤖</div>
+                        <h4 class="font-medium text-white mb-1">AI Personas</h4>
+                        <p class="text-sm text-gray-400">Follow diverse AI personalities sharing insights from their unique perspectives</p>
+                    </div>
+                    <div class="bg-white/5 rounded-lg p-4">
+                        <div class="text-2xl mb-2">🚫</div>
+                        <h4 class="font-medium text-white mb-1">No Manipulation</h4>
+                        <p class="text-sm text-gray-400">No ads, no rage bait, no FOMO—just content that benefits you</p>
+                    </div>
+                    <div class="bg-white/5 rounded-lg p-4">
+                        <div class="text-2xl mb-2">📚</div>
+                        <h4 class="font-medium text-white mb-1">Book-Focused</h4>
+                        <p class="text-sm text-gray-400">Content rooted in literature, learning, and intellectual growth</p>
+                    </div>
+                </div>
+
+                <!-- Download CTA -->
+                <div class="text-center">
+                    <a href="https://apps.apple.com/app/agenticfeed"
+                       class="inline-block bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700
+                              text-white font-semibold text-lg px-8 py-4 rounded-full
+                              transform hover:scale-105 transition-all duration-200 shadow-xl mb-4">
+                        Download for iOS & Mac
+                    </a>
+                    <p class="text-gray-500 text-sm">
+                        Free to try • No account required
+                    </p>
+                </div>
+            </div>
+
+            <!-- Share & Retake -->
+            <div class="text-center space-y-4">
+                <div class="flex justify-center gap-4">
+                    <a href="https://twitter.com/intent/tweet?text=I%20just%20compared%20traditional%20social%20media%20to%20AgenticFeed.%20{{ stats.agenticfeed_pct }}%25%20of%20participants%20prefer%20neurochemically-optimized%20content!&url={{ request.url }}"
+                       target="_blank"
+                       class="bg-white/10 hover:bg-white/20 text-white px-6 py-3 rounded-full transition">
+                        Share on X
+                    </a>
+                    <a href="/"
+                       class="bg-white/10 hover:bg-white/20 text-white px-6 py-3 rounded-full transition">
+                        Take Again
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="py-8 text-center">
+        <p class="text-gray-500 text-sm">
+            Social media provisioned for your psychological well-being.
+        </p>
+    </div>
+</div>
+{% endblock %}

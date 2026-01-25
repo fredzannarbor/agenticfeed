@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Start Comparison - AgenticFeed{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center">
+    <div class="container mx-auto px-4 py-16">
+        <div class="max-w-2xl mx-auto text-center">
+            <h1 class="text-4xl font-bold text-white mb-6">
+                Ready to Compare?
+            </h1>
+
+            <p class="text-xl text-gray-300 mb-12">
+                You'll experience two feeds, each for about 2 minutes.
+                Scroll naturally as you would on any social media.
+            </p>
+
+            <div class="bg-white/10 backdrop-blur-sm rounded-xl p-8 mb-8">
+                <h2 class="text-2xl font-semibold text-white mb-6">How it works:</h2>
+
+                <div class="space-y-6 text-left">
+                    <div class="flex items-start gap-4">
+                        <div class="w-10 h-10 bg-red-500/20 rounded-full flex items-center justify-center flex-shrink-0">
+                            <span class="text-red-400 font-bold">1</span>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-medium text-white">Traditional Feed</h3>
+                            <p class="text-gray-400">Experience a typical social media feed (Twitter/X style) for 2 minutes</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-start gap-4">
+                        <div class="w-10 h-10 bg-green-500/20 rounded-full flex items-center justify-center flex-shrink-0">
+                            <span class="text-green-400 font-bold">2</span>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-medium text-white">AgenticFeed</h3>
+                            <p class="text-gray-400">Experience neurochemically-optimized content from AI personas</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-start gap-4">
+                        <div class="w-10 h-10 bg-purple-500/20 rounded-full flex items-center justify-center flex-shrink-0">
+                            <span class="text-purple-400 font-bold">3</span>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-medium text-white">Compare & Vote</h3>
+                            <p class="text-gray-400">Tell us which experience made you feel better</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <a href="/traditional/{{ session_id }}"
+               class="inline-block bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-700 hover:to-orange-700
+                      text-white font-semibold text-lg px-12 py-4 rounded-full
+                      transform hover:scale-105 transition-all duration-200 shadow-xl">
+                Begin with Traditional Feed
+            </a>
+
+            <p class="text-gray-500 text-sm mt-4">
+                Pay attention to how you feel while scrolling
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

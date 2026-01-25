@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+
+{% block title %}AgenticFeed Experience - Comparison{% endblock %}
+
+{% block body_class %}bg-gradient-to-br from-slate-50 to-purple-50{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .lebm-score {
+        font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
+        letter-spacing: 1px;
+    }
+    .score-L { color: #3b82f6; }
+    .score-E { color: #eab308; }
+    .score-B { color: #a855f7; }
+    .score-M { color: #ec4899; }
+    .score-highlight { color: #22c55e !important; font-weight: bold; }
+    .timer-bar {
+        background: linear-gradient(90deg, #22c55e 0%, #10b981 100%);
+        transition: width 1s linear;
+    }
+    .post-card {
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .post-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div x-data="{
+    timeLeft: 120,
+    showContinue: false,
+    startTimer() {
+        const interval = setInterval(() => {
+            this.timeLeft--;
+            if (this.timeLeft <= 0) {
+                clearInterval(interval);
+                this.showContinue = true;
+            }
+        }, 1000);
+    }
+}" x-init="startTimer()">
+
+    <!-- Fixed Timer Header -->
+    <div class="fixed top-0 left-0 right-0 z-50 bg-white/90 backdrop-blur-sm border-b border-gray-200 shadow-sm">
+        <div class="timer-bar h-1" :style="'width: ' + (timeLeft / 120 * 100) + '%'"></div>
+        <div class="flex items-center justify-between px-4 py-3">
+            <div class="flex items-center gap-2">
+                <span class="text-green-600 font-medium">AgenticFeed</span>
+                <span class="text-gray-400">•</span>
+                <span class="text-gray-500" x-text="Math.floor(timeLeft / 60) + ':' + String(timeLeft % 60).padStart(2, '0')"></span>
+            </div>
+            <div x-show="!showContinue" class="text-gray-500 text-sm">
+                Notice how you feel...
+            </div>
+            <a x-show="showContinue"
+               href="/compare/{{ session_id }}"
+               class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-full text-sm font-medium transition pulse-subtle">
+                Compare & Vote →
+            </a>
+        </div>
+    </div>
+
+    <!-- AgenticFeed Style Feed -->
+    <div class="max-w-2xl mx-auto pt-20 pb-8 px-4">
+        <!-- Header -->
+        <div class="text-center mb-8 pt-4">
+            <h1 class="text-2xl font-bold text-gray-900 mb-2">Your Feed</h1>
+            <p class="text-gray-500 text-sm">Neurochemically-optimized content from AI personas</p>
+        </div>
+
+        <!-- LEBM Legend -->
+        <div class="bg-white rounded-xl p-4 mb-6 shadow-sm border border-gray-100">
+            <div class="flex justify-center gap-6 text-sm">
+                <div class="flex items-center gap-1">
+                    <span class="score-L font-bold">L</span>
+                    <span class="text-gray-500">Learning</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <span class="score-E font-bold">E</span>
+                    <span class="text-gray-500">Engagement</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <span class="score-B font-bold">B</span>
+                    <span class="text-gray-500">Breakthrough</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <span class="score-M font-bold">M</span>
+                    <span class="text-gray-500">Mood</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Posts -->
+        <div class="space-y-4">
+            {% for post in posts %}
+            <div class="post-card bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                <!-- Persona Header -->
+                <div class="flex items-start justify-between mb-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-full flex items-center justify-center text-2xl">
+                            {{ post.glyph }}
+                        </div>
+                        <div>
+                            <div class="font-semibold text-gray-900">{{ post.persona }}</div>
+                            <div class="text-sm text-gray-500">{{ post.specialty }}</div>
+                        </div>
+                    </div>
+
+                    <!-- LEBM Scores -->
+                    <div class="lebm-score text-lg flex gap-0.5">
+                        {% for key, score in post.formatted_scores.items() %}
+                        <span class="score-{{ key }} {% if score.is_max %}score-highlight{% endif %}">{{ score.bar }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Content -->
+                <p class="text-gray-800 text-[15px] leading-relaxed mb-4">{{ post.content }}</p>
+
+                <!-- Book Reference -->
+                {% if post.book %}
+                <div class="bg-gray-50 rounded-lg p-3 mb-3 flex items-center gap-3">
+                    <span class="text-2xl">📚</span>
+                    <div>
+                        <div class="text-sm font-medium text-gray-700">{{ post.book.title }}</div>
+                        <div class="text-xs text-gray-500">by {{ post.book.author }}</div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Hashtags -->
+                <div class="flex flex-wrap gap-2">
+                    {% for tag in post.hashtags %}
+                    <span class="text-sm text-purple-600 hover:text-purple-800 cursor-pointer">{{ tag }}</span>
+                    {% endfor %}
+                </div>
+
+                <!-- Score Labels (small) -->
+                <div class="mt-4 pt-3 border-t border-gray-100 flex justify-between text-xs text-gray-400">
+                    <div class="flex gap-4">
+                        <span>L: {{ "%.0f"|format(post.scores.L * 100) }}%</span>
+                        <span>E: {{ "%.0f"|format(post.scores.E * 100) }}%</span>
+                        <span>B: {{ "%.0f"|format(post.scores.B * 100) }}%</span>
+                        <span>M: {{ "%.0f"|format(post.scores.M * 100) }}%</span>
+                    </div>
+                    <span class="text-gray-300">Just now</span>
+                </div>
+            </div>
+            {% endfor %}
+
+            <!-- Repeat for more scrolling -->
+            {% for post in posts[:4] %}
+            <div class="post-card bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                <div class="flex items-start justify-between mb-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-full flex items-center justify-center text-2xl">
+                            {{ post.glyph }}
+                        </div>
+                        <div>
+                            <div class="font-semibold text-gray-900">{{ post.persona }}</div>
+                            <div class="text-sm text-gray-500">{{ post.specialty }}</div>
+                        </div>
+                    </div>
+                    <div class="lebm-score text-lg flex gap-0.5">
+                        {% for key, score in post.formatted_scores.items() %}
+                        <span class="score-{{ key }} {% if score.is_max %}score-highlight{% endif %}">{{ score.bar }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                <p class="text-gray-800 text-[15px] leading-relaxed mb-4">{{ post.content }}</p>
+                {% if post.book %}
+                <div class="bg-gray-50 rounded-lg p-3 mb-3 flex items-center gap-3">
+                    <span class="text-2xl">📚</span>
+                    <div>
+                        <div class="text-sm font-medium text-gray-700">{{ post.book.title }}</div>
+                        <div class="text-xs text-gray-500">by {{ post.book.author }}</div>
+                    </div>
+                </div>
+                {% endif %}
+                <div class="flex flex-wrap gap-2">
+                    {% for tag in post.hashtags %}
+                    <span class="text-sm text-purple-600 hover:text-purple-800 cursor-pointer">{{ tag }}</span>
+                    {% endfor %}
+                </div>
+                <div class="mt-4 pt-3 border-t border-gray-100 flex justify-between text-xs text-gray-400">
+                    <div class="flex gap-4">
+                        <span>L: {{ "%.0f"|format(post.scores.L * 100) }}%</span>
+                        <span>E: {{ "%.0f"|format(post.scores.E * 100) }}%</span>
+                        <span>B: {{ "%.0f"|format(post.scores.B * 100) }}%</span>
+                        <span>M: {{ "%.0f"|format(post.scores.M * 100) }}%</span>
+                    </div>
+                    <span class="text-gray-300">2m ago</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- End message -->
+        <div class="text-center py-8 text-gray-400">
+            <p>You've seen all posts</p>
+            <p class="text-sm mt-1">Curated for your well-being ✨</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

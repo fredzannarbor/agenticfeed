@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block title %}Compare - Which Felt Better?{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 py-12">
+    <div class="container mx-auto px-4">
+        <div class="max-w-2xl mx-auto">
+            <div class="text-center mb-8">
+                <h1 class="text-4xl font-bold text-white mb-4">
+                    Which experience made you feel <span class="gradient-text">better</span>?
+                </h1>
+                <p class="text-gray-400">
+                    Think about your emotional state, stress levels, and overall feeling while scrolling.
+                </p>
+            </div>
+
+            <form action="/vote/{{ session_id }}" method="post" x-data="{ preferred: null }">
+                <!-- Main Choice -->
+                <div class="grid md:grid-cols-2 gap-6 mb-8">
+                    <!-- Traditional Option -->
+                    <label class="cursor-pointer group">
+                        <input type="radio" name="preferred" value="traditional" class="hidden" x-model="preferred">
+                        <div class="p-6 rounded-xl border-2 transition-all duration-200"
+                             :class="preferred === 'traditional'
+                                ? 'bg-red-900/50 border-red-500'
+                                : 'bg-white/5 border-gray-700 hover:border-gray-500'">
+                            <div class="text-center">
+                                <div class="text-4xl mb-3">📱</div>
+                                <h3 class="text-xl font-semibold text-white mb-2">Traditional Feed</h3>
+                                <p class="text-gray-400 text-sm">Twitter/X style social media</p>
+                            </div>
+                        </div>
+                    </label>
+
+                    <!-- AgenticFeed Option -->
+                    <label class="cursor-pointer group">
+                        <input type="radio" name="preferred" value="agenticfeed" class="hidden" x-model="preferred">
+                        <div class="p-6 rounded-xl border-2 transition-all duration-200"
+                             :class="preferred === 'agenticfeed'
+                                ? 'bg-green-900/50 border-green-500'
+                                : 'bg-white/5 border-gray-700 hover:border-gray-500'">
+                            <div class="text-center">
+                                <div class="text-4xl mb-3">🧠</div>
+                                <h3 class="text-xl font-semibold text-white mb-2">AgenticFeed</h3>
+                                <p class="text-gray-400 text-sm">Neurochemically-optimized content</p>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- Detailed Ratings -->
+                <div class="bg-white/5 rounded-xl p-6 mb-8" x-show="preferred" x-transition>
+                    <h3 class="text-lg font-semibold text-white mb-6 text-center">
+                        Rate each experience (optional)
+                    </h3>
+
+                    <div class="grid md:grid-cols-2 gap-8">
+                        <!-- Traditional Ratings -->
+                        <div>
+                            <h4 class="text-red-400 font-medium mb-4 text-center">Traditional Feed</h4>
+
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="text-gray-400 text-sm block mb-2">Anxiety Level</label>
+                                    <div class="flex justify-between gap-2">
+                                        {% for i in range(1, 6) %}
+                                        <label class="flex-1">
+                                            <input type="radio" name="traditional_anxiety" value="{{ i }}"
+                                                   class="hidden peer" {% if i == 3 %}checked{% endif %}>
+                                            <div class="py-2 text-center rounded border border-gray-700
+                                                        peer-checked:bg-red-600 peer-checked:border-red-500
+                                                        hover:border-gray-500 cursor-pointer text-white text-sm">
+                                                {{ i }}
+                                            </div>
+                                        </label>
+                                        {% endfor %}
+                                    </div>
+                                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                                        <span>Calm</span>
+                                        <span>Anxious</span>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="text-gray-400 text-sm block mb-2">Engagement Quality</label>
+                                    <div class="flex justify-between gap-2">
+                                        {% for i in range(1, 6) %}
+                                        <label class="flex-1">
+                                            <input type="radio" name="traditional_engagement" value="{{ i }}"
+                                                   class="hidden peer" {% if i == 3 %}checked{% endif %}>
+                                            <div class="py-2 text-center rounded border border-gray-700
+                                                        peer-checked:bg-red-600 peer-checked:border-red-500
+                                                        hover:border-gray-500 cursor-pointer text-white text-sm">
+                                                {{ i }}
+                                            </div>
+                                        </label>
+                                        {% endfor %}
+                                    </div>
+                                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                                        <span>Empty</span>
+                                        <span>Meaningful</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- AgenticFeed Ratings -->
+                        <div>
+                            <h4 class="text-green-400 font-medium mb-4 text-center">AgenticFeed</h4>
+
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="text-gray-400 text-sm block mb-2">Calm/Clarity</label>
+                                    <div class="flex justify-between gap-2">
+                                        {% for i in range(1, 6) %}
+                                        <label class="flex-1">
+                                            <input type="radio" name="agenticfeed_calm" value="{{ i }}"
+                                                   class="hidden peer" {% if i == 3 %}checked{% endif %}>
+                                            <div class="py-2 text-center rounded border border-gray-700
+                                                        peer-checked:bg-green-600 peer-checked:border-green-500
+                                                        hover:border-gray-500 cursor-pointer text-white text-sm">
+                                                {{ i }}
+                                            </div>
+                                        </label>
+                                        {% endfor %}
+                                    </div>
+                                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                                        <span>Scattered</span>
+                                        <span>Focused</span>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="text-gray-400 text-sm block mb-2">Learning Value</label>
+                                    <div class="flex justify-between gap-2">
+                                        {% for i in range(1, 6) %}
+                                        <label class="flex-1">
+                                            <input type="radio" name="agenticfeed_learning" value="{{ i }}"
+                                                   class="hidden peer" {% if i == 3 %}checked{% endif %}>
+                                            <div class="py-2 text-center rounded border border-gray-700
+                                                        peer-checked:bg-green-600 peer-checked:border-green-500
+                                                        hover:border-gray-500 cursor-pointer text-white text-sm">
+                                                {{ i }}
+                                            </div>
+                                        </label>
+                                        {% endfor %}
+                                    </div>
+                                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                                        <span>Nothing</span>
+                                        <span>Learned a lot</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Submit -->
+                <div class="text-center">
+                    <button type="submit"
+                            :disabled="!preferred"
+                            :class="preferred
+                                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 cursor-pointer'
+                                : 'bg-gray-700 cursor-not-allowed'"
+                            class="text-white font-semibold text-lg px-12 py-4 rounded-full
+                                   transform hover:scale-105 transition-all duration-200 shadow-xl">
+                        Submit My Vote
+                    </button>
+                    <p class="text-gray-500 text-sm mt-4" x-show="!preferred">
+                        Please select which experience you preferred
+                    </p>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

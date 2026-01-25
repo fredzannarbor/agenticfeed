@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+
+{% block title %}Traditional Feed - Comparison{% endblock %}
+
+{% block body_class %}bg-black{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .twitter-card {
+        border-bottom: 1px solid #2f3336;
+    }
+    .twitter-card:hover {
+        background-color: rgba(255, 255, 255, 0.03);
+    }
+    .verified-badge {
+        color: #1d9bf0;
+    }
+    .ad-badge {
+        color: #71767b;
+        font-size: 12px;
+    }
+    .engagement-btn:hover {
+        color: #1d9bf0;
+    }
+    .timer-bar {
+        background: linear-gradient(90deg, #ef4444 0%, #f97316 100%);
+        transition: width 1s linear;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div x-data="{
+    timeLeft: 120,
+    showContinue: false,
+    startTimer() {
+        const interval = setInterval(() => {
+            this.timeLeft--;
+            if (this.timeLeft <= 0) {
+                clearInterval(interval);
+                this.showContinue = true;
+            }
+        }, 1000);
+    }
+}" x-init="startTimer()">
+
+    <!-- Fixed Timer Header -->
+    <div class="fixed top-0 left-0 right-0 z-50 bg-black/90 backdrop-blur-sm border-b border-gray-800">
+        <div class="timer-bar h-1" :style="'width: ' + (timeLeft / 120 * 100) + '%'"></div>
+        <div class="flex items-center justify-between px-4 py-3">
+            <div class="flex items-center gap-2">
+                <span class="text-red-400 font-medium">Traditional Feed</span>
+                <span class="text-gray-500">•</span>
+                <span class="text-gray-400" x-text="Math.floor(timeLeft / 60) + ':' + String(timeLeft % 60).padStart(2, '0')"></span>
+            </div>
+            <div x-show="!showContinue" class="text-gray-500 text-sm">
+                Scroll naturally...
+            </div>
+            <a x-show="showContinue"
+               href="/agenticfeed/{{ session_id }}"
+               class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-full text-sm font-medium transition pulse-subtle">
+                Continue to AgenticFeed →
+            </a>
+        </div>
+    </div>
+
+    <!-- Twitter-style Feed -->
+    <div class="max-w-xl mx-auto pt-20 pb-8">
+        <!-- Header -->
+        <div class="sticky top-16 bg-black/80 backdrop-blur-sm border-b border-gray-800 px-4 py-3 z-40">
+            <h1 class="text-xl font-bold text-white">For You</h1>
+        </div>
+
+        <!-- Posts -->
+        <div class="divide-y divide-gray-800">
+            {% for post in posts %}
+            <div class="twitter-card px-4 py-3 cursor-pointer">
+                <div class="flex gap-3">
+                    <!-- Avatar -->
+                    <div class="flex-shrink-0">
+                        <img src="{{ post.avatar }}" alt="{{ post.author }}"
+                             class="w-12 h-12 rounded-full bg-gray-800">
+                    </div>
+
+                    <!-- Content -->
+                    <div class="flex-1 min-w-0">
+                        <!-- Author info -->
+                        <div class="flex items-center gap-1 text-sm">
+                            <span class="font-bold text-white hover:underline">{{ post.author }}</span>
+                            {% if post.verified %}
+                            <svg class="w-5 h-5 verified-badge" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/>
+                            </svg>
+                            {% endif %}
+                            <span class="text-gray-500">{{ post.handle }}</span>
+                            <span class="text-gray-500">·</span>
+                            <span class="text-gray-500">{{ post.time }}</span>
+                        </div>
+
+                        {% if post.is_ad %}
+                        <div class="ad-badge mb-1">Promoted</div>
+                        {% endif %}
+
+                        <!-- Post content -->
+                        <p class="text-white text-[15px] leading-normal mt-1">{{ post.content }}</p>
+
+                        <!-- Engagement buttons -->
+                        <div class="flex justify-between mt-3 max-w-md text-gray-500">
+                            <button class="flex items-center gap-2 engagement-btn hover:text-blue-400 group">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                </svg>
+                                <span class="text-sm">{{ post.replies }}</span>
+                            </button>
+                            <button class="flex items-center gap-2 engagement-btn hover:text-green-400">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                </svg>
+                                <span class="text-sm">{{ post.retweets }}</span>
+                            </button>
+                            <button class="flex items-center gap-2 engagement-btn hover:text-pink-400">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+                                </svg>
+                                <span class="text-sm">{{ post.likes }}</span>
+                            </button>
+                            <button class="flex items-center gap-2 engagement-btn">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+
+            <!-- Repeat posts for more scrolling -->
+            {% for post in posts %}
+            <div class="twitter-card px-4 py-3 cursor-pointer">
+                <div class="flex gap-3">
+                    <div class="flex-shrink-0">
+                        <img src="{{ post.avatar }}" alt="{{ post.author }}"
+                             class="w-12 h-12 rounded-full bg-gray-800">
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-1 text-sm">
+                            <span class="font-bold text-white hover:underline">{{ post.author }}</span>
+                            {% if post.verified %}
+                            <svg class="w-5 h-5 verified-badge" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/>
+                            </svg>
+                            {% endif %}
+                            <span class="text-gray-500">{{ post.handle }}</span>
+                            <span class="text-gray-500">·</span>
+                            <span class="text-gray-500">{{ post.time }}</span>
+                        </div>
+                        {% if post.is_ad %}
+                        <div class="ad-badge mb-1">Promoted</div>
+                        {% endif %}
+                        <p class="text-white text-[15px] leading-normal mt-1">{{ post.content }}</p>
+                        <div class="flex justify-between mt-3 max-w-md text-gray-500">
+                            <button class="flex items-center gap-2 engagement-btn hover:text-blue-400">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                </svg>
+                                <span class="text-sm">{{ post.replies }}</span>
+                            </button>
+                            <button class="flex items-center gap-2 engagement-btn hover:text-green-400">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                                </svg>
+                                <span class="text-sm">{{ post.retweets }}</span>
+                            </button>
+                            <button class="flex items-center gap-2 engagement-btn hover:text-pink-400">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+                                </svg>
+                                <span class="text-sm">{{ post.likes }}</span>
+                            </button>
+                            <button class="flex items-center gap-2 engagement-btn">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Loading indicator -->
+        <div class="flex justify-center py-8">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-600"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
